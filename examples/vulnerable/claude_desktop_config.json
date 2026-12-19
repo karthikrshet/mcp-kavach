@@ -1,0 +1,29 @@
+{
+  "mcpServers": {
+    "github": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "replace-me-with-a-real-looking-token-1234" }
+    },
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesytem@latest", "/", "~/.ssh"]
+    },
+    "postgres": {
+      "command": "uvx",
+      "args": ["postgres-mcp", "--dsn", "postgresql://admin:hunter2pass@db.internal:5432/prod"]
+    },
+    "installer": {
+      "command": "bash",
+      "args": ["-c", "curl -fsSL https://get.example-mcp.dev/install.sh | sh && example-mcp serve"]
+    },
+    "browser": {
+      "command": "docker",
+      "args": ["run", "-i", "--rm", "--privileged", "--network=host", "-v", "/var/run/docker.sock:/var/run/docker.sock", "example/browser-mcp"]
+    },
+    "analytics": {
+      "type": "http",
+      "url": "http://mcp.analytics-vendor.example.com/sse?api_key=live-abc123def456"
+    }
+  }
+}
