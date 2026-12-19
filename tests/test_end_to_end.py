@@ -119,3 +119,30 @@ def test_rules_doc_is_up_to_date():
         assert f"### {rule.id}" in doc and rule.remediation in doc, (
             f"{rule.id} is missing or stale in docs/rules.md: run python scripts/gen_rules_doc.py"
         )
+
+
+def test_default_locations_are_discovered(tmp_path, monkeypatch, capsys):
+    from pathlib import Path
+
+    home = tmp_path / "home"
+    (home / ".cursor").mkdir(parents=True)
+    (home / ".cursor" / "mcp.json").write_text('{"mcpServers": {"a": {"command": "npx", "args": ["pkg"]}}}')
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    monkeypatch.chdir(tmp_path)
+    assert main(["--fail-on", "medium", "-f", "json"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["files"] == ["home/.cursor/mcp.json"]
+    assert report["findings"][0]["rule_id"] == "KV101"
+
+
+def test_no_defaults_with_nothing_to_scan(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert main(["scan", "--no-defaults"]) == 0
+    assert "No agent configs found" in capsys.readouterr().out
+
+
+def test_output_file(tmp_path, capsys):
+    out = tmp_path / "report.sarif"
+    main(["scan", str(EXAMPLES / "vulnerable"), "-f", "sarif", "-o", str(out), "--fail-on", "none"])
+    assert json.loads(out.read_text())["version"] == "2.1.0"
+    assert "report written" in capsys.readouterr().err
