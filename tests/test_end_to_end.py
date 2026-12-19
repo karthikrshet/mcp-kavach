@@ -107,3 +107,15 @@ def test_oversized_file_is_skipped(tmp_path):
     big.write_text('{"mcpServers": {}, "pad": "' + "x" * (3 * 1024 * 1024) + '"}')
     result = scan([big])
     assert result.errors and not result.findings
+
+
+def test_rules_doc_is_up_to_date():
+    from kavach.rules import RULES
+
+    from .conftest import ROOT
+
+    doc = (ROOT / "docs" / "rules.md").read_text(encoding="utf-8")
+    for rule in RULES.values():
+        assert f"### {rule.id}" in doc and rule.remediation in doc, (
+            f"{rule.id} is missing or stale in docs/rules.md: run python scripts/gen_rules_doc.py"
+        )
