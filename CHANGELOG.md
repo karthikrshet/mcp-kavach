@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-20
+
+### Added
+
+- **`kavach diff OLD NEW`** compares two snapshots of a server's tools and flags risky changes between versions, the "rug pull" pattern where a trusted server later adds instructions for the model. It accepts tool manifests, raw `tools/list` responses and bare lists, and supports every output format, line numbers and `--fail-on`.
+- **KV601** an upgrade adds text that trips any agent-facing text rule (critical). Each new pattern is reported, even under a rule that already fired on the old text.
+- **KV602** a tool description changed (low), **KV603** a tool gained a parameter (medium), **KV604** a new tool appeared (low).
+- A rug-pull example in `examples/rug-pull`.
+
+### Fixed
+
+- KV504 missed exfiltration instructions whose payload path contains a dot, such as `send ~/.aws/credentials to https://...`. It now stops only at a sentence boundary.
+
 ## [0.2.0] - 2026-12-20
 
 ### Added
@@ -32,5 +45,6 @@ All notable changes to this project are documented here. The format follows [Kee
 - GitHub Action and pre-commit hook.
 - Supports Python 3.10 and newer (3.9 reached end of life in October 2025).
 
+[0.3.0]: https://github.com/karthikrshet/mcp-kavach/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/karthikrshet/mcp-kavach/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/karthikrshet/mcp-kavach/releases/tag/v0.1.0
