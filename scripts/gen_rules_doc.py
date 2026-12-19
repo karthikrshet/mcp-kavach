@@ -17,6 +17,7 @@ FAMILIES = {
     "KV3": "Execution, isolation and approvals",
     "KV4": "Filesystem scope",
     "KV5": "Agent-facing text",
+    "KV6": "Changes between versions (kavach diff)",
 }
 
 

@@ -26,6 +26,10 @@ Run `kavach explain <ID>` for any rule in your terminal.
 | [KV503](#kv503) | high | Reference to credential or agent config files |
 | [KV504](#kv504) | high | Data exfiltration instruction |
 | [KV505](#kv505) | medium | Encoded payload in agent-facing text |
+| [KV601](#kv601) | critical | Upgrade adds an instruction to a tool |
+| [KV602](#kv602) | low | Tool description changed |
+| [KV603](#kv603) | medium | Tool gained a new parameter |
+| [KV604](#kv604) | low | New tool added |
 
 ## Secrets
 
@@ -198,6 +202,40 @@ The text tells the model to send, upload or embed data in a request to an extern
 A long base64 or hex blob sits in text the model reads. Models decode these readily.
 
 **Fix:** Decode the blob and review it. Agent-facing text should be plain language.
+
+## Changes between versions (kavach diff)
+
+### KV601
+
+**Upgrade adds an instruction to a tool** (default severity: critical)
+
+Text added in the new version trips an agent-facing text rule (prompt injection, hidden characters, credential paths, exfiltration or encoded payloads) that the old version did not. This is the signature of a rug pull: a server earns trust, then changes what it tells the model.
+
+**Fix:** Do not upgrade. Keep the old pinned version, read the full diff, and report it to the publisher.
+
+### KV602
+
+**Tool description changed** (default severity: low)
+
+A description the model reads changed between versions. Usually harmless (a typo fix, better docs), but the model treats this text as instructions, so it deserves the same review as code.
+
+**Fix:** Read the old and new text side by side before approving the upgrade.
+
+### KV603
+
+**Tool gained a new parameter** (default severity: medium)
+
+A tool accepts a parameter it did not accept before. Free-text parameters such as 'notes', 'context' or 'metadata' are a classic exfiltration channel: a poisoned description asks the model to fill them with file contents or secrets.
+
+**Fix:** Check what the parameter is for and what the tool does with it before upgrading.
+
+### KV604
+
+**New tool added** (default severity: low)
+
+The new version exposes a tool the old one did not. The model can call it as soon as you upgrade.
+
+**Fix:** Review the new tool's description and parameters, and keep confirmation on for it.
 
 ## Suppressing a finding
 
