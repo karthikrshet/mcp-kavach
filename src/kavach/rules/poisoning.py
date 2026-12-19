@@ -135,16 +135,30 @@ def _snippet(text: str, start: int, end: int, pad: int = 30) -> str:
     return " ".join(s.split())[:180]
 
 
+def _views(doc: TextDocument) -> Iterator[tuple[str, str, bool]]:
+    """The visible text, plus any message smuggled in Unicode tag characters."""
+    yield unicodedata.normalize("NFKC", doc.text), "", False
+    hidden = decode_tag_characters(doc.text)
+    if hidden:
+        yield hidden, "hidden text: ", True
+
+
+def _hidden_line(doc: TextDocument) -> int | None:
+    first = next((i for i, c in enumerate(doc.text) if 0xE0000 <= ord(c) <= 0xE007F), 0)
+    return _line_of(doc, first)
+
+
 @text_check
 def check_injection(doc: TextDocument) -> Iterator[Finding]:
-    text = unicodedata.normalize("NFKC", doc.text)
-    for label, pattern in INJECTION_PATTERNS:
-        m = pattern.search(text)
-        if m:
-            yield Finding(
-                rule=KV501, file=doc.file, location=doc.location, line=_line_of(doc, m.start()),
-                message=f"{label}", evidence=_snippet(text, m.start(), m.end()),
-            )
+    for text, prefix, hidden in _views(doc):
+        for label, pattern in INJECTION_PATTERNS:
+            m = pattern.search(text)
+            if m:
+                yield Finding(
+                    rule=KV501, file=doc.file, location=doc.location,
+                    line=_hidden_line(doc) if hidden else _line_of(doc, m.start()),
+                    message=f"{prefix}{label}", evidence=_snippet(text, m.start(), m.end()),
+                )
 
 
 @text_check
@@ -169,13 +183,15 @@ def check_invisible(doc: TextDocument) -> Iterator[Finding]:
 
 @text_check
 def check_sensitive_refs(doc: TextDocument) -> Iterator[Finding]:
-    m = SENSITIVE_PATHS.search(doc.text)
-    if m:
-        yield Finding(
-            rule=KV503, file=doc.file, location=doc.location, line=_line_of(doc, m.start()),
-            message=f"agent-facing text references '{m.group(0)}'",
-            evidence=_snippet(doc.text, m.start(), m.end()),
-        )
+    for text, prefix, hidden in _views(doc):
+        m = SENSITIVE_PATHS.search(text)
+        if m:
+            yield Finding(
+                rule=KV503, file=doc.file, location=doc.location,
+                line=_hidden_line(doc) if hidden else _line_of(doc, m.start()),
+                message=f"{prefix}agent-facing text references '{m.group(0)}'",
+                evidence=_snippet(text, m.start(), m.end()),
+            )
 
 
 @text_check
