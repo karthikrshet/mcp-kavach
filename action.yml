@@ -15,6 +15,9 @@ inputs:
   ignore:
     description: Comma-separated rule ids to skip, for example KV101,KV202.
     default: ""
+  baseline:
+    description: Path to a baseline file. Findings recorded in it are hidden, so only new ones fail the job.
+    default: ""
   upload-sarif:
     description: Upload results to GitHub code scanning. Needs the security-events write permission.
     default: "true"
@@ -42,9 +45,11 @@ runs:
         KAVACH_PATHS: ${{ inputs.path }}
         KAVACH_FAIL_ON: ${{ inputs.fail-on }}
         KAVACH_IGNORE: ${{ inputs.ignore }}
+        KAVACH_BASELINE: ${{ inputs.baseline }}
       run: |
         ignore_args=()
         if [ -n "$KAVACH_IGNORE" ]; then ignore_args=(--ignore "$KAVACH_IGNORE"); fi
+        if [ -n "$KAVACH_BASELINE" ]; then ignore_args+=(--baseline "$KAVACH_BASELINE"); fi
         read -r -a paths <<< "$KAVACH_PATHS"
         sarif="$RUNNER_TEMP/kavach.sarif"
         kavach scan "${paths[@]}" --no-defaults "${ignore_args[@]}" -f sarif -o "$sarif" --fail-on none
