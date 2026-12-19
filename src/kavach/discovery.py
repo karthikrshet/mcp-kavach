@@ -1,0 +1,179 @@
+"""Find and parse agent configuration files.
+
+Supported sources
+-----------------
+* Claude Desktop      ``claude_desktop_config.json``        key ``mcpServers``
+* Claude Code         ``.mcp.json`` / ``~/.claude.json``    key ``mcpServers`` (+ per-project)
+* Cursor              ``.cursor/mcp.json``                  key ``mcpServers``
+* Windsurf            ``.codeium/windsurf/mcp_config.json`` key ``mcpServers``
+* VS Code             ``.vscode/mcp.json`` / settings.json  key ``servers`` / ``mcp.servers``
+* Skills and prompts  ``SKILL.md``, ``AGENTS.md``, ``CLAUDE.md``, ``.cursorrules``
+* Tool manifests      any JSON with ``tools[].description``
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import platform
+import re
+from pathlib import Path
+from typing import Any, Iterable, Iterator
+
+from .models import Server, TextDocument
+
+MAX_FILE_BYTES = 2 * 1024 * 1024  # refuse to load anything larger: configs are small
+SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".tox"}
+CONFIG_NAMES = {
+    "claude_desktop_config.json",
+    ".mcp.json",
+    "mcp.json",
+    "mcp_config.json",
+    ".claude.json",
+    "settings.json",
+}
+TEXT_NAMES = {"skill.md", "agents.md", "claude.md", ".cursorrules", ".windsurfrules", "gemini.md"}
+
+
+def default_config_paths() -> list[Path]:
+    """Well-known per-user config locations for popular MCP clients."""
+    home = Path.home()
+    system = platform.system()
+    paths = [
+        home / ".claude.json",
+        home / ".claude" / "skills",
+        home / ".cursor" / "mcp.json",
+        home / ".codeium" / "windsurf" / "mcp_config.json",
+        Path.cwd() / ".mcp.json",
+        Path.cwd() / ".cursor" / "mcp.json",
+        Path.cwd() / ".vscode" / "mcp.json",
+        Path.cwd() / ".claude" / "skills",
+    ]
+    if system == "Darwin":
+        support = home / "Library" / "Application Support"
+        paths += [support / "Claude" / "claude_desktop_config.json", support / "Code" / "User" / "settings.json"]
+    elif system == "Windows":
+        appdata = Path(os.environ.get("APPDATA", home / "AppData" / "Roaming"))
+        paths += [appdata / "Claude" / "claude_desktop_config.json", appdata / "Code" / "User" / "settings.json"]
+    else:
+        xdg = Path(os.environ.get("XDG_CONFIG_HOME", home / ".config"))
+        paths += [xdg / "Claude" / "claude_desktop_config.json", xdg / "Code" / "User" / "settings.json"]
+    return [p for p in paths if p.exists()]
+
+
+def iter_candidate_files(paths: Iterable[Path]) -> Iterator[Path]:
+    seen: set[Path] = set()
+    for root in paths:
+        root = root.expanduser()
+        if root.is_file():
+            candidates: Iterable[Path] = [root]
+        elif root.is_dir():
+            candidates = _walk(root)
+        else:
+            continue
+        for path in candidates:
+            try:
+                resolved = path.resolve()
+            except OSError:
+                continue
+            if resolved not in seen:
+                seen.add(resolved)
+                yield path
+
+
+def _walk(root: Path) -> Iterator[Path]:
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        for name in filenames:
+            lower = name.lower()
+            if lower in TEXT_NAMES or name in CONFIG_NAMES or lower.endswith(".json"):
+                yield Path(dirpath) / name
+
+
+def is_text_document(path: Path) -> bool:
+    lower = path.name.lower()
+    return lower in TEXT_NAMES or (lower.endswith(".md") and "skill" in str(path).lower())
+
+
+def read_text(path: Path) -> str:
+    size = path.stat().st_size
+    if size > MAX_FILE_BYTES:
+        raise ValueError(f"file is larger than {MAX_FILE_BYTES // 1024} KiB, skipped")
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+_JSONC_COMMENT = re.compile(r'("(?:\\.|[^"\\])*")|//[^\n]*|/\*.*?\*/', re.S)
+_TRAILING_COMMA = re.compile(r",(\s*[}\]])")
+
+
+def loads_jsonc(text: str) -> Any:
+    """Parse JSON that may contain // or /* */ comments and trailing commas (VS Code style)."""
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        stripped = _JSONC_COMMENT.sub(lambda m: m.group(1) or "", text)
+        return json.loads(_TRAILING_COMMA.sub(r"\1", stripped))
+
+
+def extract_servers(data: Any, file: str) -> list[Server]:
+    """Pull every MCP server definition out of a parsed config, whatever its client."""
+    servers: list[Server] = []
+    if not isinstance(data, dict):
+        return servers
+
+    def collect(block: Any, pointer: str) -> None:
+        if not isinstance(block, dict):
+            return
+        for name, spec in block.items():
+            if isinstance(spec, dict):
+                servers.append(_to_server(str(name), spec, file, f"{pointer}/{name}"))
+
+    collect(data.get("mcpServers"), "/mcpServers")
+    collect(data.get("servers"), "/servers")
+    mcp = data.get("mcp")
+    if isinstance(mcp, dict):
+        collect(mcp.get("servers"), "/mcp/servers")
+    collect(data.get("mcp.servers"), "/mcp.servers")
+    projects = data.get("projects")
+    if isinstance(projects, dict):  # ~/.claude.json keeps per-project servers
+        for proj, cfg in projects.items():
+            if isinstance(cfg, dict):
+                collect(cfg.get("mcpServers"), f"/projects/{proj}/mcpServers")
+    return servers
+
+
+def _to_server(name: str, spec: dict[str, Any], file: str, pointer: str) -> Server:
+    def str_map(value: Any) -> dict[str, str]:
+        return {str(k): str(v) for k, v in value.items()} if isinstance(value, dict) else {}
+
+    args = spec.get("args") or []
+    ignore = spec.get("x-kavach-ignore") or []
+    return Server(
+        name=name,
+        file=file,
+        pointer=pointer,
+        command=str(spec["command"]) if spec.get("command") is not None else None,
+        args=[str(a) for a in args] if isinstance(args, list) else [str(args)],
+        env=str_map(spec.get("env")),
+        url=str(spec.get("url") or spec.get("serverUrl") or "") or None,
+        headers=str_map(spec.get("headers")),
+        transport=spec.get("type") or spec.get("transport"),
+        ignore={str(i).upper() for i in ignore} if isinstance(ignore, list) else set(),
+        raw=spec,
+    )
+
+
+def extract_descriptions(data: Any, file: str, pointer: str = "") -> list[TextDocument]:
+    """Every ``description`` / ``instructions`` string in a JSON tree: these are read by the model."""
+    docs: list[TextDocument] = []
+    if isinstance(data, dict):
+        for key, value in data.items():
+            child = f"{pointer}/{key}"
+            if key in {"description", "instructions", "prompt", "systemPrompt"} and isinstance(value, str):
+                docs.append(TextDocument(file=file, location=child, text=value))
+            else:
+                docs.extend(extract_descriptions(value, file, child))
+    elif isinstance(data, list):
+        for i, item in enumerate(data):
+            docs.extend(extract_descriptions(item, file, f"{pointer}/{i}"))
+    return docs
