@@ -58,10 +58,12 @@ def render_text(result: ScanResult, color: bool) -> str:
 
     counts = result.counts()
     if not result.findings:
-        out.append(c(GREEN, "No issues found."))
+        out.append(c(GREEN, "No new issues found." if result.baselined else "No issues found."))
     else:
         parts = [c(COLORS[Severity[k.upper()]], f" {n} {k} ") for k, n in counts.items() if n]
         out.append(f"{len(result.findings)} finding(s): " + " ".join(parts))
+    if result.baselined:
+        out.append(c(DIM, f"{result.baselined} known finding(s) hidden by the baseline."))
     if not result.files_scanned:
         out.append(c(DIM, "No agent configs found. Pass a path, or run without --no-defaults to check known locations."))
     return "\n".join(out) + "\n"
@@ -119,7 +121,7 @@ def render_sarif(result: ScanResult) -> str:
                 },
                 "logicalLocations": [{"fullyQualifiedName": f.location or "/"}],
             }],
-            "partialFingerprints": {"kavach/v1": f"{f.rule.id}:{f.file}:{f.location}:{f.message}"},
+            "partialFingerprints": {"kavach/v1": f.fingerprint},
             "properties": {"security-severity": SECURITY_SEVERITY[f.effective_severity]},
         })
     sarif = {
