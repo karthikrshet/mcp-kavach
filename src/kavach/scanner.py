@@ -70,7 +70,7 @@ def scan(
             if f.effective_severity < min_severity:
                 continue
             if f.line is None:
-                f.line = _locate_line(text, f)
+                f.line = locate_line(text, f)
             result.findings.append(f)
 
     result.findings = _dedupe(result.findings)
@@ -120,7 +120,7 @@ def _inline_ignores(text: str) -> set[str]:
     return ids
 
 
-def _locate_line(text: str, finding: Finding) -> int | None:
+def locate_line(text: str, finding: Finding) -> int | None:
     """Best-effort line number for a JSON finding, so SARIF annotations land on the right line.
 
     Walks the JSON pointer key by key through the raw text, then looks for the evidence

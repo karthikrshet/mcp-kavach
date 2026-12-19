@@ -35,7 +35,8 @@ def render_text(result: ScanResult, color: bool) -> str:
 
     out: list[str] = []
     out.append(c(BOLD, f"mcp-kavach {__version__}") + c(DIM, "  security scan for AI agent configs"))
-    out.append(c(DIM, f"scanned {len(result.files_scanned)} file(s), {len(result.servers)} MCP server(s)"))
+    servers = f", {len(result.servers)} MCP server(s)" if result.servers else ""
+    out.append(c(DIM, f"scanned {len(result.files_scanned)} file(s){servers}"))
     out.append("")
 
     current = None

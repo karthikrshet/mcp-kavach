@@ -8,7 +8,7 @@ authors:
 repository-code: https://github.com/karthikrshet/mcp-kavach
 url: https://pypi.org/project/mcp-kavach/
 license: MIT
-version: 0.2.0
+version: 0.3.0
 date-released: 2026-12-20
 keywords:
   - model context protocol

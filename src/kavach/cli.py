@@ -39,6 +39,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-defaults", action="store_true",
                    help="do not add the known per-user config locations when no path is given")
 
+    d = sub.add_parser("diff", help="compare two snapshots of a server's tools and flag risky changes")
+    d.add_argument("old", type=Path, help="tool list before the upgrade (manifest or tools/list response)")
+    d.add_argument("new", type=Path, help="tool list after the upgrade")
+    d.add_argument("-f", "--format", choices=["text", "json", "sarif", "markdown"], default="text")
+    d.add_argument("-o", "--output", type=Path, metavar="FILE", help="write the report to a file")
+    d.add_argument("--fail-on", default="high", metavar="SEVERITY",
+                   help="exit 1 if any change is at or above this severity (default: high; 'none' to never fail)")
+
     sub.add_parser("rules", help="list every rule")
     e = sub.add_parser("explain", help="describe one rule")
     e.add_argument("rule_id")
@@ -48,9 +56,12 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     raw = list(sys.argv[1:] if argv is None else argv)
-    if not raw or raw[0] not in {"scan", "rules", "explain", "-h", "--help", "--version"}:
+    if not raw or raw[0] not in {"scan", "diff", "rules", "explain", "-h", "--help", "--version"}:
         raw = ["scan", *raw]  # "kavach ./repo" is shorthand for "kavach scan ./repo"
     args = parser.parse_args(raw)
+
+    if args.command == "diff":
+        return _run_diff(args)
 
     if args.command == "rules":
         for r in sorted(RULES.values(), key=lambda r: r.id):
@@ -112,6 +123,29 @@ def main(argv: list[str] | None = None) -> int:
     if fail_on is not None and any(f.effective_severity >= fail_on for f in result.findings):
         return EXIT_FINDINGS
     return EXIT_OK
+
+
+def _run_diff(args: argparse.Namespace) -> int:
+    from .diff import SnapshotError, compare
+
+    try:
+        fail_on = None if args.fail_on.lower() == "none" else Severity.parse(args.fail_on)
+        result = compare(args.old, args.new)
+    except (ValueError, SnapshotError) as exc:
+        print(f"kavach: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    _emit(render(result, args.format, sys.stdout), args.output, len(result.findings))
+    if fail_on is not None and any(f.effective_severity >= fail_on for f in result.findings):
+        return EXIT_FINDINGS
+    return EXIT_OK
+
+
+def _emit(report: str, output: Path | None, count: int) -> None:
+    if output:
+        output.write_text(report, encoding="utf-8")
+        print(f"report written to {output} ({count} finding(s))", file=sys.stderr)
+    else:
+        sys.stdout.write(report)
 
 
 if __name__ == "__main__":  # pragma: no cover

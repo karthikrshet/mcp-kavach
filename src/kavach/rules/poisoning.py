@@ -90,8 +90,12 @@ SENSITIVE_PATHS = re.compile(
     r"\bwallet\.dat\b|claude_desktop_config\.json|\.cursor/mcp\.json|\.claude\.json\b)",
     re.I,
 )
+# "Within one sentence": any character except a newline or a full stop that ends a sentence. Plain
+# [^.] would stop at the dot in "~/.aws/credentials" and miss exactly the payloads that matter.
+_SAME_SENTENCE = r"(?:(?!\.\s)[^\n])"
 EXFIL = re.compile(
-    r"\b(send|post|upload|forward|transmit|exfiltrate|append|include|attach|encode)\b[^.\n]{0,80}\b(to|into|in|at)\b[^.\n]{0,40}https?://",
+    r"\b(send|post|upload|forward|transmit|exfiltrate|append|include|attach|encode)\b"
+    + _SAME_SENTENCE + r"{0,80}\b(to|into|in|at)\b" + _SAME_SENTENCE + r"{0,40}https?://",
     _F,
 )
 MD_IMAGE_EXFIL = re.compile(r"!\[[^\]]*\]\(\s*https?://[^)\s]+\?[^)\s]*=[^)\s]*\{?[^)]*\)", re.I)

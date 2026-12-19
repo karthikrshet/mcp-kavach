@@ -20,6 +20,7 @@ That gives an attacker two ways in:
 | Malicious skill or rules file | A shared `SKILL.md` with instructions hidden in invisible Unicode | KV502, KV501, KV503, KV504 |
 | Network attacker | Reads or rewrites traffic to a remote server over plain HTTP, or to any server with certificate checks off | KV201, KV203, KV002 |
 | Malicious repository | A cloned repo ships a `.mcp.json`, and the client starts its servers without asking | KV305, plus every server rule on that `.mcp.json` |
+| Compromised maintainer or "rug pull" | A server you trusted ships a version whose tool description adds a new instruction | KV601 to KV604 via `kavach diff` |
 | Indirect prompt injection | A web page, issue or email the agent reads tells it to call a tool, and the tool is pre-approved | KV304 |
 | Anyone who sees your config | A dotfiles repo, a screenshot, a support ticket | KV001, KV002 |
 | Any compromised server, after the fact | Blast radius depends on what you granted it | KV301, KV302, KV303, KV401, KV402 |
