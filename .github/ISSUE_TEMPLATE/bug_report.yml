@@ -1,0 +1,35 @@
+name: Bug report
+description: Something crashed, or a rule produced a wrong result.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Security vulnerability in mcp-kavach itself? Please use a private advisory instead. See SECURITY.md."
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `kavach --version`
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong
+      options: [False positive, Missed detection, Crash or error, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: input
+    attributes:
+      label: Minimal input
+      description: The smallest config or text that shows the problem. Remove real secrets first.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual result
+    validations:
+      required: true

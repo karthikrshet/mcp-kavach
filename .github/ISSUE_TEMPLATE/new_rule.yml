@@ -1,0 +1,27 @@
+name: Rule proposal
+description: Suggest a new detection.
+labels: [rule]
+body:
+  - type: textarea
+    id: risk
+    attributes:
+      label: The risk
+      description: What can an attacker do, and how does it reach an agent setup?
+    validations:
+      required: true
+  - type: textarea
+    id: positive
+    attributes:
+      label: Examples it should flag
+    validations:
+      required: true
+  - type: textarea
+    id: negative
+    attributes:
+      label: Similar, legitimate examples it must not flag
+    validations:
+      required: true
+  - type: input
+    id: reference
+    attributes:
+      label: Public reference (write-up, advisory, paper)
