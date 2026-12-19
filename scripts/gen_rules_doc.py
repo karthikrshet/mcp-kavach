@@ -14,7 +14,7 @@ FAMILIES = {
     "KV0": "Secrets",
     "KV1": "Supply chain",
     "KV2": "Transport",
-    "KV3": "Execution and isolation",
+    "KV3": "Execution, isolation and approvals",
     "KV4": "Filesystem scope",
     "KV5": "Agent-facing text",
 }

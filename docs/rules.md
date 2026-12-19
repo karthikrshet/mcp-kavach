@@ -13,9 +13,12 @@ Run `kavach explain <ID>` for any rule in your terminal.
 | [KV103](#kv103) | medium | Unpinned container image |
 | [KV201](#kv201) | high | Remote MCP server over plain HTTP |
 | [KV202](#kv202) | low | Remote MCP server without authentication |
+| [KV203](#kv203) | high | TLS certificate checks disabled |
 | [KV301](#kv301) | high | Server launched through a shell |
 | [KV302](#kv302) | high | Container escapes its sandbox |
 | [KV303](#kv303) | high | Server runs with elevated privileges |
+| [KV304](#kv304) | medium | Tools run without confirmation |
+| [KV305](#kv305) | medium | Project MCP servers enabled automatically |
 | [KV401](#kv401) | medium | Overly broad filesystem access |
 | [KV402](#kv402) | high | Credential directory exposed to a server |
 | [KV501](#kv501) | critical | Prompt injection in agent-facing text |
@@ -86,7 +89,15 @@ A non-local server is configured with no Authorization header and no credential 
 
 **Fix:** Confirm the server uses OAuth, or add an Authorization header backed by an environment variable.
 
-## Execution and isolation
+### KV203
+
+**TLS certificate checks disabled** (default severity: high)
+
+The server runs with certificate verification turned off (for example NODE_TLS_REJECT_UNAUTHORIZED=0 or curl --insecure). Every HTTPS call it makes, including calls carrying your tokens, can be intercepted by anyone on the network path.
+
+**Fix:** Remove the setting. For a private CA, point NODE_EXTRA_CA_CERTS or SSL_CERT_FILE at it instead.
+
+## Execution, isolation and approvals
 
 ### KV301
 
@@ -111,6 +122,22 @@ The container runs privileged, shares the host network or PID namespace, adds br
 The server is started through sudo, doas or runas, so every tool call runs as an administrator.
 
 **Fix:** Run the server as your normal user and grant narrowly scoped permissions instead.
+
+### KV304
+
+**Tools run without confirmation** (default severity: medium)
+
+The config pre-approves tools (Cline 'alwaysAllow' or 'autoApprove', Gemini CLI 'trust'), so the agent calls them without asking. A single prompt injection in a web page, issue or file the agent reads can then trigger those tools with no human in the loop.
+
+**Fix:** Keep confirmation on for tools that write, delete, send or execute. Auto-approve only read-only tools from servers you trust.
+
+### KV305
+
+**Project MCP servers enabled automatically** (default severity: medium)
+
+Claude Code's 'enableAllProjectMcpServers' starts every server in a repository's .mcp.json without asking. Cloning and opening an untrusted repository then runs whatever commands it lists.
+
+**Fix:** Remove the setting, or list the servers you approve in 'enabledMcpjsonServers' instead.
 
 ## Filesystem scope
 
