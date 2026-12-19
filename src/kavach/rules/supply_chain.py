@@ -117,8 +117,12 @@ def split_name_version(eco: str, spec: str) -> tuple[str, str | None]:
         if at > 0:
             return spec[:at], spec[at + 1:]
         return spec, None
-    m = re.match(r"^([A-Za-z0-9_.\-\[\],]+?)\s*(?:==|@|>=|~=)\s*(.+)$", spec)
-    return (m.group(1), m.group(2)) if m else (spec, None)
+    m = re.match(r"^([A-Za-z0-9_.\-\[\],]+?)\s*(==|@|>=|<=|~=|!=|>|<)\s*(.+)$", spec)
+    if not m:
+        return spec, None
+    name, op, version = m.groups()
+    # Only "==" and "@" pin an exact release; ranges are returned with their operator so they fail the check.
+    return name, version if op in ("==", "@") else f"{op}{version}"
 
 
 def _is_exact(eco: str, version: str | None) -> bool:
