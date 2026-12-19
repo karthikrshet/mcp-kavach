@@ -51,10 +51,15 @@ def scan(
             result.errors.append(f"{shown}: {exc}")
             continue
 
-        findings = (
-            _scan_text_file(shown, text) if discovery.is_text_document(path)
-            else _scan_json_file(shown, path, text, result)
-        )
+        try:
+            findings = (
+                _scan_text_file(shown, text) if discovery.is_text_document(path)
+                else _scan_json_file(shown, path, text, result)
+            )
+        except (RecursionError, MemoryError) as exc:
+            # One hostile file must never stop the scan of every other file.
+            result.errors.append(f"{shown}: skipped, input too deeply nested or too large ({type(exc).__name__})")
+            continue
         if findings is None:
             continue
         result.files_scanned.append(shown)
@@ -81,7 +86,7 @@ def _scan_text_file(shown: str, text: str) -> list[Finding]:
 def _scan_json_file(shown: str, path: Path, text: str, result: ScanResult) -> list[Finding] | None:
     try:
         data = discovery.loads_jsonc(text)
-    except (json.JSONDecodeError, ValueError) as exc:
+    except (json.JSONDecodeError, ValueError, RecursionError) as exc:
         if path.name in discovery.CONFIG_NAMES:
             result.errors.append(f"{shown}: not valid JSON ({exc})")
         return None
@@ -97,8 +102,13 @@ def _scan_json_file(shown: str, path: Path, text: str, result: ScanResult) -> li
         for check in SERVER_CHECKS:
             findings.extend(f for f in check(server) if f.rule.id not in server.ignore)
 
-    for doc in discovery.extract_descriptions(data, shown):
+    docs, truncated = discovery.walk_descriptions(data, shown)
+    for doc in docs:
         findings.extend(f for check in TEXT_CHECKS for f in check(doc))
+    if truncated:
+        result.errors.append(
+            f"{shown}: content nested deeper than {discovery.MAX_JSON_DEPTH} levels was not scanned"
+        )
     return findings
 
 

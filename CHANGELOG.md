@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Security
+
+- A JSON file nested thousands of levels deep no longer crashes the scan. Previously one such file in a repository stopped every other file from being scanned, which could blind CI.
+- Content nested deeper than 64 levels is now reported as not scanned, so text cannot be hidden below the depth limit unnoticed.
+- A failure while scanning one file is recorded as an error and the scan continues with the rest.
+
 ## [0.1.0] - 2026-12-20
 
 ### Added

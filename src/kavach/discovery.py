@@ -164,17 +164,37 @@ def _to_server(name: str, spec: dict[str, Any], file: str, pointer: str) -> Serv
     )
 
 
+DESCRIPTION_KEYS = {"description", "instructions", "prompt", "systemPrompt"}
+MAX_JSON_DEPTH = 64  # real configs and manifests are a handful of levels deep
+
+
 def extract_descriptions(data: Any, file: str, pointer: str = "") -> list[TextDocument]:
     """Every ``description`` / ``instructions`` string in a JSON tree: these are read by the model."""
+    return walk_descriptions(data, file, pointer)[0]
+
+
+def walk_descriptions(data: Any, file: str, pointer: str = "") -> tuple[list[TextDocument], bool]:
+    """Like :func:`extract_descriptions`, and also report whether the depth cap cut anything off.
+
+    Iterative with a depth cap, so a hostile file cannot exhaust the interpreter's stack. The
+    caller must surface truncation: text hidden below the cap would otherwise go unscanned.
+    """
     docs: list[TextDocument] = []
-    if isinstance(data, dict):
-        for key, value in data.items():
-            child = f"{pointer}/{key}"
-            if key in {"description", "instructions", "prompt", "systemPrompt"} and isinstance(value, str):
-                docs.append(TextDocument(file=file, location=child, text=value))
-            else:
-                docs.extend(extract_descriptions(value, file, child))
-    elif isinstance(data, list):
-        for i, item in enumerate(data):
-            docs.extend(extract_descriptions(item, file, f"{pointer}/{i}"))
-    return docs
+    truncated = False
+    stack: list[tuple[Any, str, int]] = [(data, pointer, 0)]
+    while stack:
+        node, ptr, depth = stack.pop()
+        if depth > MAX_JSON_DEPTH:
+            truncated = truncated or isinstance(node, (dict, list, str))
+            continue
+        if isinstance(node, dict):
+            for key, value in node.items():
+                child = f"{ptr}/{key}"
+                if key in DESCRIPTION_KEYS and isinstance(value, str):
+                    docs.append(TextDocument(file=file, location=child, text=value))
+                else:
+                    stack.append((value, child, depth + 1))
+        elif isinstance(node, list):
+            stack.extend((item, f"{ptr}/{i}", depth + 1) for i, item in enumerate(node))
+    docs.sort(key=lambda d: d.location)
+    return docs, truncated
