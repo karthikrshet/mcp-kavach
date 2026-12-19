@@ -87,6 +87,6 @@
       <path d="M870 260 L944 260"/>
     </g>
 
-    <text x="600" y="492" fill="#5d6685" font-size="14" text-anchor="middle">Zero runtime dependencies. Python 3.9+. Runs offline.</text>
+    <text x="600" y="492" fill="#5d6685" font-size="14" text-anchor="middle">Zero runtime dependencies. Python 3.10+. Runs offline.</text>
   </g>
 </svg>

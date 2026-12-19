@@ -12,5 +12,6 @@ All notable changes to this project are documented here. The format follows [Kee
 - Text, JSON, SARIF 2.1.0 and Markdown output.
 - `--fail-on`, `--min-severity` and `--ignore` options, plus per-server `x-kavach-ignore` and inline `kavach-ignore` comments.
 - GitHub Action and pre-commit hook.
+- Supports Python 3.10 and newer (3.9 reached end of life in October 2025).
 
 [0.1.0]: https://github.com/karthikrshet/mcp-kavach/releases/tag/v0.1.0

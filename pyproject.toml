@@ -9,7 +9,7 @@ description = "Security scanner for MCP servers, AI agent configs and skills. Fi
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 authors = [{ name = "Karthik Rajesh Shet" }]
 keywords = ["mcp", "model-context-protocol", "ai-security", "prompt-injection", "llm", "agents", "claude", "cursor", "sarif", "devsecops"]
 classifiers = [
@@ -47,7 +47,7 @@ packages = ["src/kavach"]
 
 [tool.ruff]
 line-length = 120
-target-version = "py39"
+target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "SIM"]

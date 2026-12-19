@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/karthikrshet/mcp-kavach/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/karthikrshet/mcp-kavach/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://pypi.org/project/mcp-kavach/"><img alt="PyPI" src="https://img.shields.io/pypi/v/mcp-kavach?color=e5532d"></a>
-  <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-3776ab">
+  <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.10%2B-3776ab">
   <img alt="Zero dependencies" src="https://img.shields.io/badge/runtime%20dependencies-0-2ea043">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
