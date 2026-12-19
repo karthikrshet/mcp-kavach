@@ -14,10 +14,10 @@ from .conftest import EXAMPLES
 def test_vulnerable_example_finds_every_family():
     result = scan([EXAMPLES / "vulnerable"])
     rules = {f.rule.id for f in result.findings}
-    expected = {"KV001", "KV002", "KV101", "KV102", "KV103", "KV201", "KV301", "KV302",
-                "KV401", "KV402", "KV501", "KV502", "KV503", "KV504"}
+    expected = {"KV001", "KV002", "KV101", "KV102", "KV103", "KV201", "KV203", "KV301", "KV302",
+                "KV304", "KV305", "KV401", "KV402", "KV501", "KV502", "KV503", "KV504"}
     assert expected <= rules
-    assert len(result.servers) == 6
+    assert len(result.servers) == 8
     assert all(f.line for f in result.findings), "every finding should map to a line"
 
 

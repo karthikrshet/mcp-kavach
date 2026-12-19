@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "corp-proxy": {
+      "command": "uvx",
+      "args": ["corp-mcp-proxy==1.4.0"],
+      "env": { "PYTHONHTTPSVERIFY": "0", "NODE_TLS_REJECT_UNAUTHORIZED": "0" },
+      "trust": true
+    }
+  }
+}

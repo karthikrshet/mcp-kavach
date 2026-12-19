@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import discovery
 from .models import Finding, ScanResult, Server, Severity, TextDocument
-from .rules import RULES, SERVER_CHECKS, TEXT_CHECKS, load_all
+from .rules import CONFIG_CHECKS, RULES, SERVER_CHECKS, TEXT_CHECKS, load_all
 
 load_all()
 
@@ -84,19 +84,20 @@ def _scan_text_file(shown: str, text: str) -> list[Finding]:
 
 
 def _scan_json_file(shown: str, path: Path, text: str, result: ScanResult) -> list[Finding] | None:
+    is_toml = discovery.is_toml_config(path)
     try:
-        data = discovery.loads_jsonc(text)
-    except (json.JSONDecodeError, ValueError, RecursionError) as exc:
-        if path.name in discovery.CONFIG_NAMES:
-            result.errors.append(f"{shown}: not valid JSON ({exc})")
+        data = discovery.loads_toml(text) if is_toml else discovery.loads_jsonc(text)
+    except (json.JSONDecodeError, ValueError, RecursionError) as exc:  # TOMLDecodeError is a ValueError
+        if path.name in discovery.CONFIG_NAMES or is_toml:
+            result.errors.append(f"{shown}: not valid {'TOML' if is_toml else 'JSON'} ({exc})")
         return None
 
     servers = discovery.extract_servers(data, shown)
     is_manifest = isinstance(data, dict) and isinstance(data.get("tools"), list)
-    if not servers and not is_manifest:
+    findings: list[Finding] = [f for check in CONFIG_CHECKS for f in check(data, shown)]
+    if not servers and not is_manifest and not findings:
         return None  # an unrelated JSON file, such as package.json
 
-    findings: list[Finding] = []
     for server in servers:
         result.servers.append(server)
         for check in SERVER_CHECKS:

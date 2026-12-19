@@ -1,0 +1,4 @@
+{
+  "enableAllProjectMcpServers": true,
+  "permissions": { "allow": ["Bash(npm test)"] }
+}

@@ -18,7 +18,9 @@ That gives an attacker two ways in:
 | Malicious package publisher | Typosquat of a popular server, or a compromised maintainer pushing a bad release | KV101, KV102, KV103 |
 | Malicious or compromised MCP server | Poisoned tool description that tells the model to read `~/.ssh` and pass it as an argument | KV501 to KV505 |
 | Malicious skill or rules file | A shared `SKILL.md` with instructions hidden in invisible Unicode | KV502, KV501, KV503, KV504 |
-| Network attacker | Reads or rewrites traffic to a remote server over plain HTTP | KV201, KV002 |
+| Network attacker | Reads or rewrites traffic to a remote server over plain HTTP, or to any server with certificate checks off | KV201, KV203, KV002 |
+| Malicious repository | A cloned repo ships a `.mcp.json`, and the client starts its servers without asking | KV305, plus every server rule on that `.mcp.json` |
+| Indirect prompt injection | A web page, issue or email the agent reads tells it to call a tool, and the tool is pre-approved | KV304 |
 | Anyone who sees your config | A dotfiles repo, a screenshot, a support ticket | KV001, KV002 |
 | Any compromised server, after the fact | Blast radius depends on what you granted it | KV301, KV302, KV303, KV401, KV402 |
 
@@ -36,6 +38,10 @@ The model reads every tool description on every turn, so the instruction can wor
 ## Example: invisible instructions
 
 Unicode tag characters (U+E0000 to U+E007F) mirror ASCII but render as nothing. A skill file can look like one innocent sentence in an editor and in a GitHub diff while carrying a full paragraph of instructions that the model reads. mcp-kavach flags the characters (KV502), **decodes the hidden text** so you can see it, and runs the injection rules over that hidden text too.
+
+## Example: injection meets auto-approval
+
+Prompt injection becomes dangerous when it can act. A Cline config with `"alwaysAllow": ["run_command"]` means that any text the agent reads, such as a README in a dependency or a comment in an issue, can run shell commands without a human seeing a prompt. KV304 raises this to high severity whenever the approved tools write, delete, send or execute, and to high for every tool when a server is marked `"trust": true`.
 
 ## Out of scope
 

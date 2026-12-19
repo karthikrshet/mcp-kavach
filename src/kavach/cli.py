@@ -6,7 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import __version__
+from . import __version__, baseline
 from .models import Severity
 from .reporters import render
 from .rules import RULES
@@ -32,6 +32,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--min-severity", default="info", metavar="SEVERITY", help="hide findings below this severity")
     s.add_argument("--ignore", action="append", default=[], metavar="RULE",
                    help="skip a rule id, repeatable or comma separated (e.g. --ignore KV101,KV202)")
+    s.add_argument("--baseline", type=Path, metavar="FILE",
+                   help="hide findings recorded in this baseline file, so only new ones are reported")
+    s.add_argument("--write-baseline", type=Path, metavar="FILE",
+                   help="record every current finding in FILE and exit 0 (commit the file to accept them)")
     s.add_argument("--no-defaults", action="store_true",
                    help="do not add the known per-user config locations when no path is given")
 
@@ -85,6 +89,17 @@ def main(argv: list[str] | None = None) -> int:
         ignore=ignore,
         min_severity=min_sev,
     )
+
+    if args.write_baseline:
+        count = baseline.write(args.write_baseline, result)
+        print(f"baseline written to {args.write_baseline} ({count} finding(s) accepted)", file=sys.stderr)
+        return EXIT_OK
+    if args.baseline:
+        try:
+            baseline.apply(result, baseline.load(args.baseline))
+        except baseline.BaselineError as exc:
+            print(f"kavach: {exc}", file=sys.stderr)
+            return EXIT_ERROR
 
     stream = sys.stdout
     report = render(result, args.format, stream)

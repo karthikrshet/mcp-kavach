@@ -1,0 +1,15 @@
+# Contributor hooks for this repository. Install with: pip install pre-commit && pre-commit install
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.6.9
+    hooks:
+      - id: ruff
+        args: [--fix]
+  - repo: local
+    hooks:
+      - id: rules-doc
+        name: docs/rules.md is up to date
+        entry: python scripts/gen_rules_doc.py
+        language: system
+        pass_filenames: false
+        files: ^src/kavach/rules/

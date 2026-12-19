@@ -7,6 +7,10 @@ Supported sources
 * Cursor              ``.cursor/mcp.json``                  key ``mcpServers``
 * Windsurf            ``.codeium/windsurf/mcp_config.json`` key ``mcpServers``
 * VS Code             ``.vscode/mcp.json`` / settings.json  key ``servers`` / ``mcp.servers``
+* Cline               ``cline_mcp_settings.json``           key ``mcpServers``
+* Gemini CLI          ``.gemini/settings.json``             key ``mcpServers``
+* Zed                 ``zed/settings.json``                 key ``context_servers``
+* OpenAI Codex CLI    ``.codex/config.toml``                table ``mcp_servers`` (Python 3.11+)
 * Skills and prompts  ``SKILL.md``, ``AGENTS.md``, ``CLAUDE.md``, ``.cursorrules``
 * Tool manifests      any JSON with ``tools[].description``
 """
@@ -17,6 +21,7 @@ import json
 import os
 import platform
 import re
+import sys
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
@@ -32,7 +37,10 @@ CONFIG_NAMES = {
     "mcp_config.json",
     ".claude.json",
     "settings.json",
+    "cline_mcp_settings.json",
 }
+TOML_NAMES = {"config.toml"}  # only inside a .codex directory, see is_toml_config()
+CLINE_SETTINGS = Path("globalStorage") / "saoudrizwan.claude-dev" / "settings" / "cline_mcp_settings.json"
 TEXT_NAMES = {"skill.md", "agents.md", "claude.md", ".cursorrules", ".windsurfrules", "gemini.md"}
 
 
@@ -45,20 +53,38 @@ def default_config_paths() -> list[Path]:
         home / ".claude" / "skills",
         home / ".cursor" / "mcp.json",
         home / ".codeium" / "windsurf" / "mcp_config.json",
+        home / ".gemini" / "settings.json",
+        home / ".codex" / "config.toml",
         Path.cwd() / ".mcp.json",
+        Path.cwd() / ".gemini" / "settings.json",
         Path.cwd() / ".cursor" / "mcp.json",
         Path.cwd() / ".vscode" / "mcp.json",
         Path.cwd() / ".claude" / "skills",
     ]
     if system == "Darwin":
         support = home / "Library" / "Application Support"
-        paths += [support / "Claude" / "claude_desktop_config.json", support / "Code" / "User" / "settings.json"]
+        paths += [
+            support / "Claude" / "claude_desktop_config.json",
+            support / "Code" / "User" / "settings.json",
+            support / "Code" / "User" / CLINE_SETTINGS,
+            home / ".config" / "zed" / "settings.json",
+        ]
     elif system == "Windows":
         appdata = Path(os.environ.get("APPDATA", home / "AppData" / "Roaming"))
-        paths += [appdata / "Claude" / "claude_desktop_config.json", appdata / "Code" / "User" / "settings.json"]
+        paths += [
+            appdata / "Claude" / "claude_desktop_config.json",
+            appdata / "Code" / "User" / "settings.json",
+            appdata / "Code" / "User" / CLINE_SETTINGS,
+            appdata / "Zed" / "settings.json",
+        ]
     else:
         xdg = Path(os.environ.get("XDG_CONFIG_HOME", home / ".config"))
-        paths += [xdg / "Claude" / "claude_desktop_config.json", xdg / "Code" / "User" / "settings.json"]
+        paths += [
+            xdg / "Claude" / "claude_desktop_config.json",
+            xdg / "Code" / "User" / "settings.json",
+            xdg / "Code" / "User" / CLINE_SETTINGS,
+            xdg / "zed" / "settings.json",
+        ]
     return [p for p in paths if p.exists()]
 
 
@@ -87,8 +113,23 @@ def _walk(root: Path) -> Iterator[Path]:
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
         for name in filenames:
             lower = name.lower()
-            if lower in TEXT_NAMES or name in CONFIG_NAMES or lower.endswith(".json"):
-                yield Path(dirpath) / name
+            path = Path(dirpath) / name
+            if lower in TEXT_NAMES or name in CONFIG_NAMES or lower.endswith(".json") or is_toml_config(path):
+                yield path
+
+
+def is_toml_config(path: Path) -> bool:
+    """Codex CLI keeps MCP servers in ~/.codex/config.toml."""
+    return path.name in TOML_NAMES and path.parent.name == ".codex"
+
+
+def loads_toml(text: str) -> Any:
+    """Parse TOML with the standard library (Python 3.11+). Older Pythons skip TOML configs."""
+    if sys.version_info >= (3, 11):
+        import tomllib
+
+        return tomllib.loads(text)
+    raise ValueError("TOML configs need Python 3.11 or newer")
 
 
 def is_text_document(path: Path) -> bool:
@@ -135,6 +176,8 @@ def extract_servers(data: Any, file: str) -> list[Server]:
     if isinstance(mcp, dict):
         collect(mcp.get("servers"), "/mcp/servers")
     collect(data.get("mcp.servers"), "/mcp.servers")
+    collect(data.get("mcp_servers"), "/mcp_servers")  # Codex CLI (TOML)
+    collect(data.get("context_servers"), "/context_servers")  # Zed
     projects = data.get("projects")
     if isinstance(projects, dict):  # ~/.claude.json keeps per-project servers
         for proj, cfg in projects.items():
@@ -147,16 +190,22 @@ def _to_server(name: str, spec: dict[str, Any], file: str, pointer: str) -> Serv
     def str_map(value: Any) -> dict[str, str]:
         return {str(k): str(v) for k, v in value.items()} if isinstance(value, dict) else {}
 
+    command = spec.get("command")
     args = spec.get("args") or []
+    env = spec.get("env")
+    if isinstance(command, dict):  # Zed: "command": {"path": ..., "args": [...], "env": {...}}
+        args = command.get("args") or args
+        env = command.get("env") or env
+        command = command.get("path")
     ignore = spec.get("x-kavach-ignore") or []
     return Server(
         name=name,
         file=file,
         pointer=pointer,
-        command=str(spec["command"]) if spec.get("command") is not None else None,
+        command=str(command) if command is not None else None,
         args=[str(a) for a in args] if isinstance(args, list) else [str(args)],
-        env=str_map(spec.get("env")),
-        url=str(spec.get("url") or spec.get("serverUrl") or "") or None,
+        env=str_map(env),
+        url=str(spec.get("url") or spec.get("serverUrl") or spec.get("httpUrl") or "") or None,
         headers=str_map(spec.get("headers")),
         transport=spec.get("type") or spec.get("transport"),
         ignore={str(i).upper() for i in ignore} if isinstance(ignore, list) else set(),

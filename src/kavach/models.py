@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import asdict, dataclass, field
 from enum import IntEnum
 from typing import Any
@@ -49,8 +50,16 @@ class Finding:
     def effective_severity(self) -> Severity:
         return self.severity if self.severity is not None else self.rule.severity
 
+    @property
+    def fingerprint(self) -> str:
+        """Stable identity for baselines and SARIF. Excludes line numbers, so edits elsewhere in a
+        file do not make an old finding look new; excludes evidence, which may hold redacted secrets."""
+        key = "\x1f".join((self.rule.id, self.file, self.location, self.message))
+        return hashlib.sha256(key.encode("utf-8")).hexdigest()[:32]
+
     def to_dict(self) -> dict[str, Any]:
         return {
+            "fingerprint": self.fingerprint,
             "rule_id": self.rule.id,
             "title": self.rule.title,
             "severity": self.effective_severity.label(),
@@ -100,6 +109,7 @@ class ScanResult:
     servers: list[Server] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    baselined: int = 0  # findings hidden because they are recorded in a baseline file
 
     def counts(self) -> dict[str, int]:
         out = {s.label(): 0 for s in sorted(Severity, reverse=True)}
@@ -112,6 +122,7 @@ class ScanResult:
             "files_scanned": len(self.files_scanned),
             "servers": len(self.servers),
             "findings": len(self.findings),
+            "baselined": self.baselined,
             "by_severity": self.counts(),
         }
 

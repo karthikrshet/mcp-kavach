@@ -2,7 +2,17 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-20
+
+### Added
+
+- **Baselines.** `--write-baseline FILE` records today's findings and `--baseline FILE` hides them, so CI fails only on new issues. Fingerprints ignore line numbers, so editing other parts of a file does not resurface old findings. Baselines never store evidence. The GitHub Action takes a `baseline` input.
+- **More clients:** Zed (`context_servers`, both command styles), OpenAI Codex CLI (`~/.codex/config.toml`, Python 3.11+), Gemini CLI (`.gemini/settings.json`, including `httpUrl`) and Cline (`cline_mcp_settings.json`).
+- **KV203** TLS certificate checks disabled (`NODE_TLS_REJECT_UNAUTHORIZED=0`, `PYTHONHTTPSVERIFY=0`, `--insecure` and similar).
+- **KV304** Tools run without confirmation (Cline `alwaysAllow` and `autoApprove`, Gemini CLI `trust`). High severity when the list includes tools that write, delete, send or execute.
+- **KV305** Claude Code `enableAllProjectMcpServers`, which starts every server in a cloned repository without asking.
+- Each finding now carries a stable `fingerprint` in JSON output and SARIF.
+- CodeQL and OpenSSF Scorecard workflows, contributor pre-commit hooks and citation metadata.
 
 ### Security
 
@@ -22,4 +32,5 @@ All notable changes to this project are documented here. The format follows [Kee
 - GitHub Action and pre-commit hook.
 - Supports Python 3.10 and newer (3.9 reached end of life in October 2025).
 
+[0.2.0]: https://github.com/karthikrshet/mcp-kavach/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/karthikrshet/mcp-kavach/releases/tag/v0.1.0
