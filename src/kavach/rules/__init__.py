@@ -56,4 +56,4 @@ def redact(value: str, keep: int = 4) -> str:
 
 def load_all() -> None:
     # Importing the modules registers their rules and checks.
-    from . import execution, poisoning, secrets, supply_chain, transport, trust  # noqa: F401
+    from . import changes, execution, poisoning, secrets, supply_chain, transport, trust  # noqa: F401
