@@ -1,0 +1,7 @@
+- id: kavach
+  name: mcp-kavach
+  description: Scan MCP configs, skills and tool manifests for security issues.
+  entry: kavach scan --no-defaults --fail-on high
+  language: python
+  pass_filenames: true
+  files: (^|/)(\.mcp\.json|mcp\.json|mcp_config\.json|claude_desktop_config\.json|SKILL\.md|AGENTS\.md|CLAUDE\.md|\.cursorrules|\.windsurfrules)$
