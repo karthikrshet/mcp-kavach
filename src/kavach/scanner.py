@@ -21,14 +21,15 @@ INLINE_IGNORE = re.compile(r"kavach-ignore[:\s]+((?:KV\d{3}[,\s]*)+)", re.I)
 
 
 def display_path(path: Path) -> str:
+    """A short path with forward slashes, so reports and SARIF are identical on every OS."""
     try:
-        return str(path.resolve().relative_to(Path.cwd().resolve()))
+        return path.resolve().relative_to(Path.cwd().resolve()).as_posix()
     except ValueError:
         pass
     try:
-        return "~/" + str(path.resolve().relative_to(Path.home().resolve()))
+        return "~/" + path.resolve().relative_to(Path.home().resolve()).as_posix()
     except ValueError:
-        return str(path)
+        return path.as_posix()
 
 
 def scan(
