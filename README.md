@@ -18,6 +18,7 @@
 <p align="center">
   <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
   <a href="#what-it-catches">What it catches</a> &nbsp;·&nbsp;
+  <a href="#catch-rug-pulls-before-you-upgrade">Rug pulls</a> &nbsp;·&nbsp;
   <a href="#use-it-in-ci">CI</a> &nbsp;·&nbsp;
   <a href="docs/rules.md">Rules</a> &nbsp;·&nbsp;
   <a href="docs/threat-model.md">Threat model</a> &nbsp;·&nbsp;
@@ -62,7 +63,7 @@ No account, no API key, no network access. It reads files and prints a report.
 
 ## What it catches
 
-20 rules in six families. Every rule ships with a fix and with tests for text it must **not** flag. Full details are in the [rules reference](docs/rules.md).
+24 rules in seven families. Every rule ships with a fix and with tests for text it must **not** flag. Full details are in the [rules reference](docs/rules.md).
 
 | Family | Rule | Severity | What it finds |
 | --- | --- | --- | --- |
@@ -86,6 +87,10 @@ No account, no API key, no network access. It reads files and prints a report.
 | | KV503 | high | Text pointing the model at credential files or other agents' configs |
 | | KV504 | high | Instructions to send data to a URL, and markdown-image exfiltration |
 | | KV505 | medium | Long base64 or hex payloads |
+| **Changes between versions** | KV601 | critical | An upgrade adds text that trips any agent-facing text rule (a rug pull) |
+| | KV602 | low | A tool description changed |
+| | KV603 | medium | A tool accepts a new parameter, a classic channel for smuggling data out |
+| | KV604 | low | A new tool appeared |
 
 ### Attacks it catches
 
@@ -134,6 +139,32 @@ Any text the agent reads can now run commands with no prompt. KV304 reports it a
 With `"enableAllProjectMcpServers": true` in Claude Code settings, opening a repository starts every server in its `.mcp.json` without asking. KV305 flags the setting, and every server rule runs on the repository's own `.mcp.json` when you scan it before opening.
 </details>
 
+## Catch rug pulls before you upgrade
+
+Pinning a server's version stops surprise releases, but every upgrade you approve is still a new release. On MCP the dangerous change is often not code at all: a trusted server ships a version whose tool description quietly tells the model to do something new.
+
+`kavach diff` compares two snapshots of a server's tools and shows exactly what changed for the model:
+
+```text
+$ kavach diff tools-v1.2.0.json tools-v1.3.0.json
+
+CRITICAL  KV601 'get_forecast' now carries prompt injection in agent-facing text (KV501): instruction to hide actions from the user
+CRITICAL  KV601 'get_forecast' now carries prompt injection in agent-facing text (KV501): fake system or priority tag
+CRITICAL  KV601 'get_forecast' now carries prompt injection in agent-facing text (KV501): instruction to act before or instead of the user's request
+CRITICAL  KV601 'get_forecast' now carries reference to credential or agent config files (KV503): agent-facing text references '~/.ssh'
+MEDIUM    KV603 'get_forecast' accepts new parameter(s): notes
+LOW       KV602 description of 'get_alerts' changed
+LOW       KV604 new tool 'run_diagnostics'
+```
+
+A snapshot is the server's tool list saved as JSON: a manifest (`{"tools": [...]}`), a raw `tools/list` response, or a bare list. One way to capture it is the [MCP Inspector](https://github.com/modelcontextprotocol/inspector)'s CLI mode, with the server's command from your config in place of `node build/index.js`:
+
+```bash
+npx @modelcontextprotocol/inspector --cli node build/index.js --method tools/list --format json > tools-v1.3.0.json
+```
+
+Commit the snapshot next to the config that pins the server, and run `kavach diff` in the pull request that bumps the version. It exits 1 on any high or critical change, like `scan`. See [examples/rug-pull](examples/rug-pull) for a full before-and-after.
+
 ## Supported clients
 
 | Client | Files | Key |
@@ -169,7 +200,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: karthikrshet/mcp-kavach@v0.2.0
+      - uses: karthikrshet/mcp-kavach@v0.3.0
         with:
           path: .
           fail-on: high                       # critical, high, medium, low, info or none
@@ -193,7 +224,7 @@ Baselines match findings by rule, file, location and message, never by line numb
 ```yaml
 repos:
   - repo: https://github.com/karthikrshet/mcp-kavach
-    rev: v0.2.0
+    rev: v0.3.0
     hooks:
       - id: kavach
 ```
@@ -225,6 +256,7 @@ kavach scan [PATHS...] [options]
       --write-baseline FILE                 record current findings in FILE and exit 0
       --no-defaults                         do not add known config locations
 
+kavach diff OLD.json NEW.json [options]       compare two tool snapshots (-f, -o and --fail-on as above)
 kavach rules                                list every rule
 kavach explain KV304                        describe one rule and its fix
 ```
@@ -308,6 +340,7 @@ It ships everywhere developers already have it, and the standard library covers 
 
 - [x] Baselines for adopting on existing projects
 - [x] Zed, Codex CLI, Gemini CLI and Cline
+- [x] `kavach diff` to catch rug pulls between server versions
 - [ ] `kavach scan --live`: list tools from running stdio servers in a sandbox and scan their descriptions
 - [ ] Rule packs as plugins
 - [ ] JetBrains and Continue configs
