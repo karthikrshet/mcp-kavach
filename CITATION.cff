@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: If you use mcp-kavach in research or a publication, please cite it as below.
+title: "mcp-kavach: a security scanner for MCP servers, AI agent configs and skills"
+type: software
+authors:
+  - family-names: Shet
+    given-names: Karthik Rajesh
+repository-code: https://github.com/karthikrshet/mcp-kavach
+url: https://pypi.org/project/mcp-kavach/
+license: MIT
+version: 0.2.0
+date-released: 2026-12-20
+keywords:
+  - model context protocol
+  - AI agent security
+  - prompt injection
+  - tool poisoning
+  - static analysis
