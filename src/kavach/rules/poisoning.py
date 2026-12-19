@@ -130,9 +130,15 @@ def _line_of(doc: TextDocument, index: int) -> int | None:
 
 
 def _snippet(text: str, start: int, end: int, pad: int = 30) -> str:
-    s = text[max(0, start - pad): min(len(text), end + pad)]
-    s = "".join(c for c in s if not _invisible_kind(c))
-    return " ".join(s.split())[:180]
+    """The match plus a little context, trimmed to whole words and stripped of invisible characters."""
+    lo, hi = max(0, start - pad), min(len(text), end + pad)
+    while lo > 0 and not text[lo - 1].isspace() and start - lo < pad + 15:
+        lo -= 1
+    while hi < len(text) and not text[hi].isspace() and hi - end < pad + 15:
+        hi += 1
+    s = "".join(c for c in text[lo:hi] if not _invisible_kind(c))
+    s = " ".join(s.split())
+    return s if len(s) <= 180 else s[:177] + "..."
 
 
 def _views(doc: TextDocument) -> Iterator[tuple[str, str, bool]]:
