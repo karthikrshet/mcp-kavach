@@ -6,8 +6,8 @@ import re
 from typing import Iterator
 from urllib.parse import parse_qsl, urlsplit
 
-from ..models import Finding, Rule, Server, Severity
-from . import redact, register, server_check
+from ..models import Finding, Rule, Server, Severity, TextDocument
+from . import redact, register, server_check, text_check
 
 KV001 = register(Rule(
     id="KV001",
@@ -110,3 +110,16 @@ def check_secrets(server: Server) -> Iterator[Finding]:
                     message=f"query parameter '{name}' on server '{server.name}' carries a credential",
                     evidence=redact(val),
                 )
+
+
+@text_check
+def check_text_secrets(doc: TextDocument) -> Iterator[Finding]:
+    """Skill files and tool manifests get committed and shared; catch keys pasted into them."""
+    hit = _scan_value(doc.text)
+    if hit and not hit[0].startswith("Database URL"):
+        label, secret = hit
+        line = doc.line_offset + doc.text.count("\n", 0, doc.text.find(secret)) if doc.line_offset else None
+        yield Finding(
+            rule=KV001, file=doc.file, location=doc.location, line=line, severity=Severity.CRITICAL,
+            message=f"{label} pasted into agent-facing text", evidence=redact(secret),
+        )
