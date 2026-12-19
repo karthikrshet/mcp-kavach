@@ -64,7 +64,7 @@ SHELL_FLAGS = {"-c", "/c", "/k", "-command", "-encodedcommand", "-enc", "-e"}
 PIPE_TO_SHELL = re.compile(r"(curl|wget|iwr|invoke-webrequest)[^|]*\|\s*(sudo\s+)?(sh|bash|zsh|iex|python3?)\b", re.I)
 ELEVATE = {"sudo", "doas", "runas", "gsudo"}
 
-BROAD_PATHS = {"/", "~", "~/", "$HOME", "${HOME}", "%USERPROFILE%", "c:\\", "c:/", "/users", "/home"}
+BROAD_PATHS = {"", "~", "$home", "${home}", "%userprofile%", "c:", "/users", "/home"}  # compared lowercased, without trailing separators
 CRED_DIR = re.compile(r"(^|[\\/:])\.(ssh|aws|gnupg|kube|docker|azure|config[\\/]gcloud)([\\/]|$)", re.I)
 
 
@@ -142,7 +142,7 @@ def _check_paths(server: Server) -> Iterator[Finding]:
                     message=f"server '{server.name}' can read credential directory '{v}'", evidence=v,
                 )
                 break
-            if v.lower().rstrip("\\") in BROAD_PATHS or re.fullmatch(r"(/home/[^/]+|/Users/[^/]+|[A-Za-z]:\\Users\\[^\\]+)/?\\?", v):
+            if v.lower().rstrip("/\\") in BROAD_PATHS or re.fullmatch(r"(/home/[^/]+|/Users/[^/]+|[A-Za-z]:\\Users\\[^\\]+)/?\\?", v):
                 yield Finding(
                     rule=KV401, file=server.file, location=f"{server.pointer}/args/{i}",
                     message=f"server '{server.name}' is granted '{v}'", evidence=v,
