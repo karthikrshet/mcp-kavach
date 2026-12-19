@@ -6,7 +6,8 @@ mcp-kavach is a security tool, so we hold it to a higher bar than most projects.
 
 | Version | Supported |
 | ------- | --------- |
-| 0.1.x   | Yes       |
+| 0.2.x   | Yes       |
+| 0.1.x   | Security fixes until 0.3.0 |
 
 ## Reporting a vulnerability
 
