@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import Iterator
+from collections.abc import Iterator
 
 from ..models import Finding, Rule, Server, Severity
 from . import register, server_check

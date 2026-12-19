@@ -8,7 +8,8 @@ through :func:`redact` first.
 
 from __future__ import annotations
 
-from typing import Callable, Iterable
+from collections.abc import Iterable
+from typing import Callable
 
 from ..models import Finding, Rule, Server, TextDocument
 

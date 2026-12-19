@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import Iterator
+from collections.abc import Iterator
 
 from ..models import Finding, Rule, Severity, TextDocument
 from . import register, text_check

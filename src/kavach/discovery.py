@@ -17,8 +17,9 @@ import json
 import os
 import platform
 import re
+from collections.abc import Iterable, Iterator
 from pathlib import Path
-from typing import Any, Iterable, Iterator
+from typing import Any
 
 from .models import Server, TextDocument
 

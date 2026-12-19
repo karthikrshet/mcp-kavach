@@ -51,10 +51,13 @@ target-version = "py39"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "SIM"]
-ignore = ["S101"]
+ignore = ["S101", "E501"]  # line length is left to the formatter; long regexes read better unwrapped
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106"]
 
 [tool.mypy]
-python_version = "3.9"
+python_version = "3.10"
 strict = true
 files = ["src/kavach"]
 
