@@ -6,9 +6,9 @@
   <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="14">
     <text x="22.0" y="58.0" fill="#3fb950" font-weight="700" textLength="8.4" lengthAdjust="spacing" xml:space="preserve">$</text>
     <text x="30.4" y="58.0" fill="#c9d1d9" textLength="470.4" lengthAdjust="spacing" xml:space="preserve"> kavach scan examples/vulnerable --min-severity critical</text>
-    <text x="22.0" y="96.0" fill="#f0f6fc" font-weight="700" textLength="134.4" lengthAdjust="spacing" xml:space="preserve">mcp-kavach 0.1.0</text>
+    <text x="22.0" y="96.0" fill="#f0f6fc" font-weight="700" textLength="134.4" lengthAdjust="spacing" xml:space="preserve">mcp-kavach 0.2.0</text>
     <text x="156.4" y="96.0" fill="#7d8590" textLength="302.4" lengthAdjust="spacing" xml:space="preserve">  security scan for AI agent configs</text>
-    <text x="22.0" y="115.0" fill="#7d8590" textLength="285.6" lengthAdjust="spacing" xml:space="preserve">scanned 3 file(s), 6 MCP server(s)</text>
+    <text x="22.0" y="115.0" fill="#7d8590" textLength="285.6" lengthAdjust="spacing" xml:space="preserve">scanned 6 file(s), 8 MCP server(s)</text>
     <text x="22.0" y="153.0" fill="#f0f6fc" font-weight="700" textLength="453.6" lengthAdjust="spacing" xml:space="preserve">examples/vulnerable/.claude/skills/pdf-helper/SKILL.md</text>
     <text x="22.0" y="172.0" fill="#c9d1d9" textLength="16.8" lengthAdjust="spacing" xml:space="preserve">  </text>
     <rect x="38.8" y="158.0" width="84.0" height="18" rx="3" fill="#da3633"/>

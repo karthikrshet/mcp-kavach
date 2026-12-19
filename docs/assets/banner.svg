@@ -44,6 +44,6 @@
     </g>
 
     <text x="434" y="344" fill="#7c86a6" font-size="18" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">pipx run mcp-kavach scan</text>
-    <text x="434" y="372" fill="#5d6685" font-size="15">Claude Desktop  ·  Claude Code  ·  Cursor  ·  Windsurf  ·  VS Code  ·  Skills  ·  Tool manifests</text>
+    <text x="434" y="372" fill="#5d6685" font-size="15">Claude  ·  Cursor  ·  Windsurf  ·  VS Code  ·  Zed  ·  Codex CLI  ·  Gemini CLI  ·  Cline  ·  Skills</text>
   </g>
 </svg>
