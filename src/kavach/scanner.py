@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import discovery
 from .models import Finding, ScanResult, Server, Severity, TextDocument
-from .rules import RULES, SERVER_CHECKS, TEXT_CHECKS, load_all
+from .rules import CONFIG_CHECKS, RULES, SERVER_CHECKS, TEXT_CHECKS, load_all
 
 load_all()
 
@@ -94,10 +94,10 @@ def _scan_json_file(shown: str, path: Path, text: str, result: ScanResult) -> li
 
     servers = discovery.extract_servers(data, shown)
     is_manifest = isinstance(data, dict) and isinstance(data.get("tools"), list)
-    if not servers and not is_manifest:
+    findings: list[Finding] = [f for check in CONFIG_CHECKS for f in check(data, shown)]
+    if not servers and not is_manifest and not findings:
         return None  # an unrelated JSON file, such as package.json
 
-    findings: list[Finding] = []
     for server in servers:
         result.servers.append(server)
         for check in SERVER_CHECKS:

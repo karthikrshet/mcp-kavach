@@ -9,15 +9,18 @@ through :func:`redact` first.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from typing import Any
 
 from ..models import Finding, Rule, Server, TextDocument
 
 ServerCheck = Callable[[Server], Iterable[Finding]]
 TextCheck = Callable[[TextDocument], Iterable[Finding]]
+ConfigCheck = Callable[[Any, str], Iterable[Finding]]  # (parsed config, display path)
 
 RULES: dict[str, Rule] = {}
 SERVER_CHECKS: list[ServerCheck] = []
 TEXT_CHECKS: list[TextCheck] = []
+CONFIG_CHECKS: list[ConfigCheck] = []
 
 
 def register(rule: Rule) -> Rule:
@@ -37,6 +40,12 @@ def text_check(fn: TextCheck) -> TextCheck:
     return fn
 
 
+def config_check(fn: ConfigCheck) -> ConfigCheck:
+    """For settings that apply to a whole config file rather than to one server."""
+    CONFIG_CHECKS.append(fn)
+    return fn
+
+
 def redact(value: str, keep: int = 4) -> str:
     """Show only enough of a secret to recognise it, never enough to use it."""
     value = value.strip()
@@ -47,4 +56,4 @@ def redact(value: str, keep: int = 4) -> str:
 
 def load_all() -> None:
     # Importing the modules registers their rules and checks.
-    from . import execution, poisoning, secrets, supply_chain, transport  # noqa: F401
+    from . import execution, poisoning, secrets, supply_chain, transport, trust  # noqa: F401
