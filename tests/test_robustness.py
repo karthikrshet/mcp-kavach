@@ -21,12 +21,18 @@ def _deep_dict(depth: int) -> str:
     return '{"a":' * depth + "1" + "}" * depth
 
 
+SERVER = '"a": {"command": "node", "args": ["s.js"], "x": %s}'
+
+
 @pytest.mark.parametrize("payload", [
-    '{"mcpServers": {}, "x": ' + _deep_list(100_000) + "}",
-    '{"tools": [], "x": ' + _deep_dict(5_000) + "}",
-    _deep_list(100_000),
-], ids=["deep-list-in-config", "deep-dict-in-manifest", "bare-deep-list"])
-def test_deep_nesting_does_not_stop_the_scan(tmp_path, payload):
+    '{"mcpServers": {' + SERVER % _deep_list(100_000) + "}}",
+    '{"mcpServers": {' + SERVER % _deep_dict(5_000) + "}}",
+    '{"tools": [{"name": "t", "inputSchema": ' + _deep_dict(5_000) + "}]}",
+], ids=["deep-list-in-server", "deep-dict-in-server", "deep-dict-in-manifest"])
+def test_deep_nesting_is_reported_and_does_not_stop_the_scan(tmp_path, payload):
+    # Depending on the Python version the parser either refuses this ("not valid JSON") or parses it
+    # and the walk stops at the depth cap ("not scanned"). Both must be reported, and neither may stop
+    # the scan of the healthy file next to it.
     (tmp_path / "a").mkdir()
     (tmp_path / "a" / ".mcp.json").write_text(payload)
     (tmp_path / "b").mkdir()
@@ -36,6 +42,11 @@ def test_deep_nesting_does_not_stop_the_scan(tmp_path, payload):
 
     assert [f.rule.id for f in result.findings] == ["KV301"], "the healthy file must still be scanned"
     assert any("a/.mcp.json" in e for e in result.errors), "the hostile file must be reported, not hidden"
+
+
+def test_deeply_nested_non_config_never_crashes(tmp_path):
+    (tmp_path / ".mcp.json").write_text(_deep_list(100_000))
+    scan([tmp_path])
 
 
 def test_description_walk_is_bounded():
