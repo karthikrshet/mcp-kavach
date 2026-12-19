@@ -68,7 +68,7 @@ def scan(
             result.findings.append(f)
 
     result.findings = _dedupe(result.findings)
-    result.findings.sort(key=lambda f: (-f.effective_severity, f.file, f.line or 0, f.rule.id))
+    result.findings.sort(key=lambda f: (f.file, -f.effective_severity, f.line or 0, f.rule.id))
     return result
 
 
@@ -109,17 +109,23 @@ def _inline_ignores(text: str) -> set[str]:
 
 
 def _locate_line(text: str, finding: Finding) -> int | None:
-    """Best-effort line number for a JSON finding, so SARIF annotations land on the right line."""
-    keys = [k for k in finding.location.split("/") if k and not k.isdigit()]
-    needles = [f'"{k}"' for k in reversed(keys)]
+    """Best-effort line number for a JSON finding, so SARIF annotations land on the right line.
+
+    Walks the JSON pointer key by key through the raw text, then looks for the evidence
+    close to where the pointer ended.
+    """
+    pos, found = 0, False
+    for key in (k for k in finding.location.split("/") if k and not k.isdigit()):
+        j = text.find(f'"{key}"', pos)
+        if j >= 0:
+            pos, found = j, True
     evidence = finding.evidence.split("...")[0].strip()
-    if evidence and len(evidence) >= 6 and "*" not in evidence:
-        needles.insert(0, evidence[:40])
-    for needle in needles:
-        idx = text.find(needle)
-        if idx >= 0:
-            return text.count("\n", 0, idx) + 1
-    return None
+    if evidence and "*" not in evidence:
+        for needle in (evidence[:40], evidence.split()[-1][:40]):
+            j = text.find(needle, pos)
+            if j >= 0 and (not found or j - pos < 4000):
+                return text.count("\n", 0, j) + 1
+    return text.count("\n", 0, pos) + 1 if found else None
 
 
 def _dedupe(findings: list[Finding]) -> list[Finding]:
