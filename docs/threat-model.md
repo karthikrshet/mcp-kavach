@@ -51,6 +51,22 @@ Prompt injection becomes dangerous when it can act. A Cline config with `"always
 - **Remote tool lists.** Tool descriptions served live by a remote server are only checked if you export them to a JSON file first. The Python API (`kavach.scanner.scan_text`) can also check descriptions your own client fetches.
 - **Novel phrasing.** Pattern rules catch known injection phrasing with few false positives. A determined attacker can word around them. A clean report lowers risk; it does not prove safety.
 
+## Live mode
+
+`kavach scan --live` is the one feature that executes code, and it executes exactly the servers the user is unsure about. It assumes the server is hostile:
+
+| Threat | Control |
+| --- | --- |
+| Server reads keys, tokens or dotfiles | bubblewrap: read-only root, empty tmpfs home and `/tmp`; only paths named on its command line are mounted, read-only |
+| Server phones home | New network namespace; network only with `--live-allow-network` |
+| Server inherits the caller's secrets | Environment is `PATH` plus the server's configured variables; `${VAR}` references are dropped, never expanded |
+| Server hangs, floods output or never finishes paging | Hard timeout, 4 MiB message cap, 50-page cap, process group killed |
+| Server makes requests back to the client | Declined with a JSON-RPC error |
+| A failure reads as a clean result | Failures are listed as errors with a redacted stderr tail, never as "no issues" for that server |
+| Running without a sandbox by accident | Refused unless `--allow-unsandboxed`; confirmation required unless `--yes` |
+
+Out of scope: kernel or bubblewrap escapes, and anything a server does when you pass `--allow-unsandboxed`. Live mode reads tool descriptions. It does not call tools, so it cannot see what a tool does when invoked.
+
 ## Rule packs
 
 Rule packs are Python code. kavach loads only packages installed in its own environment through the `kavach.rules` entry point, never anything from the repository being scanned, so scanning an untrusted repository cannot load a pack. Treat a pack like any dependency: install packs you trust and pin their versions. `--no-plugins` or `KAVACH_NO_PLUGINS=1` turns them off.

@@ -167,6 +167,27 @@ npx @modelcontextprotocol/inspector --cli node build/index.js --method tools/lis
 
 Commit the snapshot next to the config that pins the server, and run `kavach diff` in the pull request that bumps the version. It exits 1 on any high or critical change, like `scan`. See [examples/rug-pull](examples/rug-pull) for a full before-and-after.
 
+## Check what servers say at runtime
+
+The config shows what a server is called and how it starts. The agent reads something else: the tool descriptions the server sends when it runs, which can differ from anything in the repo. `--live` starts each local stdio server, asks it for its tools and scans those descriptions with the same rules.
+
+```bash
+kavach scan --live                                   # asks before starting anything
+kavach scan .mcp.json --live --live-allow-network --snapshot-dir .kavach/tools
+kavach diff .kavach/tools/github.json new/github.json   # later: what changed since you last looked
+```
+
+Live mode is opt-in and built for servers you have not decided to trust yet:
+
+- **Sandboxed.** On Linux each server runs in [bubblewrap](https://github.com/containers/bubblewrap): a read-only system, an empty home and `/tmp` (your keys and dotfiles are not visible), new namespaces, and no network unless you pass `--live-allow-network`, which `npx` and `uvx` need to download packages. Paths the server's own command names are mounted read-only.
+- **No sandbox, no run.** Where bubblewrap is not available (macOS, Windows), kavach refuses unless you pass `--allow-unsandboxed`. Then the server runs with your permissions, so use that only for servers you would run anyway.
+- **Asks first.** kavach lists the exact commands and waits for a yes. Scripts pass `--yes`.
+- **Nothing extra leaks in.** A server gets `PATH` and its own configured variables, nothing from your shell, and `${VAR}` references are never filled in from your environment.
+- **Bounded.** Each server gets a timeout (`--live-timeout`, default 20s) and limits on message size and page count. Its whole process group is killed afterwards. A server that fails is reported with the end of its error output, secrets redacted. It is never counted as clean.
+- **Local only.** Remote URL servers are skipped: live mode never opens a network connection of its own.
+
+`--snapshot-dir` saves each tool list in the format `kavach diff` reads, so the same command gives you a trusted baseline to diff upgrades against.
+
 ## Supported clients
 
 | Client | Files | Key |
@@ -286,6 +307,12 @@ kavach scan [PATHS...] [options]
       --baseline FILE                       hide findings recorded in FILE
       --write-baseline FILE                 record current findings in FILE and exit 0
       --no-defaults                         do not add known config locations
+      --live                                start local stdio servers and scan their runtime tool lists
+      --yes                                 do not ask before starting servers
+      --allow-unsandboxed                   allow --live without bubblewrap (runs with your permissions)
+      --live-allow-network                  give sandboxed servers network access
+      --live-timeout SECONDS                per-server limit (default 20)
+      --snapshot-dir DIR                    save each tool list for kavach diff
 
 kavach diff OLD.json NEW.json [options]       compare two tool snapshots (-f, -o and --fail-on as above)
 kavach rules                                list every rule, including rules from installed packs
@@ -353,7 +380,7 @@ A security tool that adds risk is worse than none. These are design rules, and e
 
 | Guarantee | How |
 | --- | --- |
-| Safe to point at anything | Only opens files. Never runs a command it finds, installs a package, or connects to a server |
+| Safe to point at anything | A normal scan only opens files. It never runs a command it finds, installs a package, or connects to a server. Starting servers takes `--live`, a confirmation and a sandbox |
 | No supply chain of its own | Zero runtime dependencies and no network code |
 | Secrets stay secret | Values are redacted before any output; tests check all four formats and the baseline file |
 | Survives hostile input | Files over 2 MiB, deep nesting, binary data and symlink loops are skipped and reported, never fatal |
@@ -365,10 +392,10 @@ Read the [threat model](docs/threat-model.md) for what is in and out of scope.
 ## FAQ
 
 **Does it run or connect to my MCP servers?**
-No. It is a static scanner: it reads config and text files and nothing else.
+Not unless you ask. A normal scan reads config and text files and nothing else. `kavach scan --live` starts local stdio servers to read their tool lists, inside a sandbox and only after you confirm. See [Check what servers say at runtime](#check-what-servers-say-at-runtime).
 
 **Does any data leave my machine?**
-No. There is no network code in the package.
+No. kavach has no network code. In `--live` mode, the servers you choose to start get network access only if you pass `--live-allow-network`.
 
 **A clean report means my setup is safe?**
 No. It means none of the known patterns matched. A determined attacker can word around pattern rules, and a server can still misbehave at runtime. Pair it with sandboxing and confirmation prompts.
@@ -385,7 +412,7 @@ It ships everywhere developers already have it, and the standard library covers 
 - [x] Zed, Codex CLI, Gemini CLI and Cline
 - [x] `kavach diff` to catch rug pulls between server versions
 - [x] GitHub Action on the Marketplace, with pull request annotations and rug-pull checks
-- [ ] `kavach scan --live`: list tools from running stdio servers in a sandbox and scan their descriptions
+- [x] `kavach scan --live`: list tools from running stdio servers in a sandbox and scan their descriptions
 - [x] Rule packs as plugins, through a `kavach.rules` entry point
 - [x] Continue and JetBrains (Junie, AI Assistant, Air) configs, plus Cursor, Continue and Copilot rule folders
 
