@@ -185,7 +185,9 @@ Commit the snapshot next to the config that pins the server, and run `kavach dif
 
 ### GitHub Action
 
-Findings appear in the **Security** tab, as annotations on pull requests, and as a summary on the job page.
+[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-mcp--kavach-e5532d?logo=github)](https://github.com/marketplace/actions/mcp-kavach-mcp-security-scanner)
+
+Add one step and every push and pull request is checked. Findings show up in three places: the **Security** tab (code scanning), **annotations** on the pull request's changed files, and a **summary** on the job page.
 
 ```yaml
 name: Agent security
@@ -193,19 +195,42 @@ on: [push, pull_request]
 
 permissions:
   contents: read
-  security-events: write
+  security-events: write   # lets the action upload findings to the Security tab
 
 jobs:
   kavach:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: karthikrshet/mcp-kavach@v0.3.0
-        with:
-          path: .
-          fail-on: high                       # critical, high, medium, low, info or none
-          baseline: .kavach-baseline.json     # optional: only new findings fail the job
+      - uses: karthikrshet/mcp-kavach@v1
 ```
+
+That is the whole setup. The defaults scan the repository and fail the job on high or critical findings.
+
+**Catch rug pulls in the pull request that upgrades a server.** Commit the server's tool snapshot next to your config, and compare it with the new version's:
+
+```yaml
+      - uses: karthikrshet/mcp-kavach@v1
+        with:
+          diff-old: mcp/snapshots/github-server.json        # committed snapshot
+          diff-new: mcp/snapshots/github-server.next.json   # captured for the new version
+```
+
+**Inputs**
+
+| Input | Default | What it does |
+| --- | --- | --- |
+| `path` | `.` | Files or directories to scan, separated by spaces |
+| `fail-on` | `high` | Fail the job at or above this severity: `critical`, `high`, `medium`, `low`, `info`, or `none` to never fail |
+| `ignore` | | Rule ids to skip, such as `KV101,KV202` |
+| `baseline` | | Baseline file: findings recorded in it are hidden, so only new ones fail the job |
+| `upload-sarif` | `true` | Upload to code scanning. Skipped automatically on pull requests from forks, which get a read-only token; annotations still appear |
+| `diff-old`, `diff-new` | | Two tool snapshots to compare with `kavach diff` |
+| `python-version` | `3.12` | Python used to run the scanner in an isolated environment |
+
+**Outputs:** `findings`, `critical`, `high`, `highest-severity` and `sarif-file`, for later steps such as posting a comment or gating a deploy.
+
+**Built to be safe in your pipeline:** it installs from the action's own pinned source rather than from the network, runs in its own virtual environment so your job's Python is untouched, passes every input through environment variables so none can inject shell commands, and pins every third-party action to a commit. It is tested on Linux, macOS and Windows runners.
 
 ### Adopting on an existing project
 
@@ -224,7 +249,7 @@ Baselines match findings by rule, file, location and message, never by line numb
 ```yaml
 repos:
   - repo: https://github.com/karthikrshet/mcp-kavach
-    rev: v0.3.0
+    rev: v1.0.0
     hooks:
       - id: kavach
 ```
@@ -341,6 +366,7 @@ It ships everywhere developers already have it, and the standard library covers 
 - [x] Baselines for adopting on existing projects
 - [x] Zed, Codex CLI, Gemini CLI and Cline
 - [x] `kavach diff` to catch rug pulls between server versions
+- [x] GitHub Action on the Marketplace, with pull request annotations and rug-pull checks
 - [ ] `kavach scan --live`: list tools from running stdio servers in a sandbox and scan their descriptions
 - [ ] Rule packs as plugins
 - [ ] JetBrains and Continue configs

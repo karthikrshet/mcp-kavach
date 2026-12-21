@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.0] - 2026-12-22
+
+### Added
+
+- **GitHub Marketplace action.** `uses: karthikrshet/mcp-kavach@v1` with no configuration scans the repository and fails on high or critical findings.
+- Pull request **annotations** on changed files, so findings appear even where SARIF upload is not allowed.
+- **Rug-pull checks in CI** through the new `diff-old` and `diff-new` inputs.
+- Action **outputs**: `findings`, `critical`, `high`, `highest-severity`, `sarif-file`.
+- A `python-version` input.
+- A workflow that moves the `v1` tag to each new 1.x release.
+
+### Changed
+
+- The action runs in its own virtual environment and no longer changes the job's Python.
+- Every action input reaches the shell through environment variables, so none can inject commands.
+- SARIF upload is skipped automatically on pull requests from forks, which receive a read-only token.
+- The action is tested on Linux, macOS and Windows runners.
+
 ## [0.3.0] - 2026-12-20
 
 ### Added
@@ -45,6 +63,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - GitHub Action and pre-commit hook.
 - Supports Python 3.10 and newer (3.9 reached end of life in October 2025).
 
+[1.0.0]: https://github.com/karthikrshet/mcp-kavach/compare/v0.3.0...v1.0.0
 [0.3.0]: https://github.com/karthikrshet/mcp-kavach/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/karthikrshet/mcp-kavach/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/karthikrshet/mcp-kavach/releases/tag/v0.1.0
