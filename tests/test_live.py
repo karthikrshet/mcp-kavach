@@ -163,3 +163,22 @@ def test_failure_includes_redacted_stderr() -> None:
     report = live.inspect(server("crash", env={"API_KEY": "supersecretvalue123"}), UNSANDBOXED)
     assert report.error and "server said: fatal: cannot reach registry" in report.error
     assert "supersecretvalue123" not in report.error and "a" * 36 not in report.error
+
+
+def test_display_command_hides_credentials_in_arguments() -> None:
+    s = Server(name="x", file="x", pointer="", command="npx", args=[
+        "-y", "@acme/srv", "--api-key=hunter2hunter2", "--token", "abc123secret",
+        "ghp_" + "b" * 36, "--port", "8080"])
+    shown = live.display_command(s)
+    assert "hunter2" not in shown and "abc123secret" not in shown and "b" * 36 not in shown
+    assert shown.startswith("npx -y @acme/srv --api-key=[redacted] --token [redacted] [redacted]")
+    assert shown.endswith("--port 8080")
+
+
+def test_confirmation_prompt_never_prints_secrets(tmp_path: Path, capsys: pytest.CaptureFixture[str],
+                                                  monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(live, "find_sandbox", lambda: None)
+    cfg = tmp_path / ".mcp.json"
+    cfg.write_text(json.dumps({"mcpServers": {"s": {"command": "srv", "args": ["--password=opensesame99"]}}}))
+    assert main(["scan", str(cfg), "--live", "--yes"]) == 2
+    assert "opensesame99" not in capsys.readouterr().err

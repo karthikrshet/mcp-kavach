@@ -37,13 +37,14 @@ from typing import IO, Any
 
 from . import __version__, discovery
 from .models import Finding, Server
-from .rules import TEXT_CHECKS, redact, run_checks
+from .rules import TEXT_CHECKS, run_checks
 from .rules.secrets import PROVIDER_PATTERNS, SENSITIVE_KEY
 
 PROTOCOL_VERSION = "2025-06-18"
 MAX_MESSAGE_BYTES = 4 * 1024 * 1024
 MAX_PAGES = 50
 STDERR_TAIL = 600
+REDACTED = "[redacted]"
 _PLACEHOLDER = re.compile(r"\$\{[^}]*\}|\$\{\{[^}]*\}\}")
 
 
@@ -177,10 +178,30 @@ def _stderr_tail(stream: IO[bytes], secrets: list[str]) -> str:
     stream.seek(max(0, size - 8192))
     text = " ".join(stream.read().decode("utf-8", "replace").split())
     for value in sorted((v for v in secrets if isinstance(v, str) and len(v) >= 6), key=len, reverse=True):
-        text = text.replace(value, redact(value))
+        text = text.replace(value, REDACTED)
     for _, pattern in PROVIDER_PATTERNS:
-        text = pattern.sub(lambda m: redact(m.group(0)), text)
+        text = pattern.sub(REDACTED, text)
     return text[-STDERR_TAIL:]
+
+
+def display_command(server: Server) -> str:
+    """The server's command line for prompts and messages, with credential-looking arguments hidden."""
+    parts = [server.command or ""]
+    hide_next = False
+    for arg in server.args:
+        if hide_next:
+            parts.append(REDACTED)
+            hide_next = False
+            continue
+        flag, sep, _ = arg.partition("=")
+        if sep and SENSITIVE_KEY.search(flag):
+            parts.append(f"{flag}={REDACTED}")
+        elif any(p.search(arg) for _, p in PROVIDER_PATTERNS):
+            parts.append(REDACTED)
+        else:
+            parts.append(arg)
+            hide_next = arg.startswith("-") and bool(SENSITIVE_KEY.search(arg))
+    return " ".join(parts)
 
 
 def scan_tools(report: LiveReport, errors: list[str]) -> list[Finding]:

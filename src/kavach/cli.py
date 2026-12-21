@@ -169,13 +169,13 @@ def _run_live(args: argparse.Namespace, result: ScanResult, ignore: list[str], m
         print("kavach: --live needs a sandbox and none is available (bubblewrap on Linux).\n"
               "        Re-run with --allow-unsandboxed only if you trust every server below.", file=sys.stderr)
         for s in local:
-            print(f"          {s.name}: {' '.join([s.command or '', *s.args])}", file=sys.stderr)
+            print(f"          {s.name}: {live.display_command(s)}", file=sys.stderr)
         return EXIT_ERROR
     if not args.yes:
         where = "inside a sandbox" if sandbox else "WITHOUT a sandbox, with your user's permissions"
         print(f"kavach --live will start {len(local)} server(s) {where}:", file=sys.stderr)
         for s in local:
-            print(f"  {s.name}: {' '.join([s.command or '', *s.args])}", file=sys.stderr)
+            print(f"  {s.name}: {live.display_command(s)}", file=sys.stderr)
         if not sys.stdin.isatty():
             print("kavach: refusing to start servers without confirmation; pass --yes", file=sys.stderr)
             return EXIT_ERROR
