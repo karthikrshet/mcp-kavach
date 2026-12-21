@@ -13,7 +13,7 @@ requires-python = ">=3.10"
 authors = [{ name = "Karthik Rajesh Shet" }]
 keywords = ["mcp", "model-context-protocol", "ai-security", "prompt-injection", "llm", "agents", "claude", "cursor", "sarif", "devsecops"]
 classifiers = [
-  "Development Status :: 4 - Beta",
+  "Development Status :: 5 - Production/Stable",
   "Environment :: Console",
   "Intended Audience :: Developers",
   "Intended Audience :: Information Technology",
@@ -27,7 +27,7 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6", "mypy>=1.10"]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6", "mypy>=1.10", "pyyaml>=6"]
 
 [project.scripts]
 kavach = "kavach.cli:main"
