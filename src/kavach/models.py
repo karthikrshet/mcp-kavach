@@ -111,6 +111,7 @@ class ScanResult:
     servers: list[Server] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    incomplete: int = 0  # live servers that were requested but could not be inspected
     baselined: int = 0  # findings hidden because they are recorded in a baseline file
 
     def counts(self) -> dict[str, int]:

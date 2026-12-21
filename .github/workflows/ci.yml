@@ -28,8 +28,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
+      - name: Install bubblewrap so the live-mode sandbox test runs for real
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y --no-install-recommends bubblewrap
       - run: python -m pip install -e ".[dev]"
-      - run: pytest --cov=kavach --cov-report=term-missing --cov-fail-under=90
+      - run: pytest --cov=kavach --cov-report=term-missing --cov-fail-under=90 -rs
 
   lint:
     runs-on: ubuntu-latest
