@@ -69,6 +69,9 @@ runs:
         "$PYTHON" -m venv "$venv"
         if [ -x "$venv/bin/python" ]; then bin="$venv/bin"; else bin="$venv/Scripts"; fi
         "$bin/python" -m pip install --quiet --disable-pip-version-check --no-input "$ACTION_PATH"
+        # PyYAML lets the scan read Continue's YAML configs; every file it may download is hash-pinned.
+        "$bin/python" -m pip install --quiet --disable-pip-version-check --no-input \
+          --require-hashes --no-deps -r "$ACTION_PATH/action-requirements.txt"
         echo "kavach=$bin/kavach" >> "$GITHUB_OUTPUT"
 
     - name: Scan
