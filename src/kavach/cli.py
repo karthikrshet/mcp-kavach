@@ -6,8 +6,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import __version__, baseline, plugins
-from .models import Severity
+from . import __version__, baseline, live, plugins
+from .models import ScanResult, Severity
 from .reporters import render
 from .rules import RULES
 from .scanner import scan
@@ -40,6 +40,18 @@ def build_parser() -> argparse.ArgumentParser:
                    help="hide findings recorded in this baseline file, so only new ones are reported")
     s.add_argument("--write-baseline", type=Path, metavar="FILE",
                    help="record every current finding in FILE and exit 0 (commit the file to accept them)")
+    live = s.add_argument_group("live inspection (opt-in: starts local stdio servers)")
+    live.add_argument("--live", action="store_true",
+                      help="also start each stdio server, list its tools and scan their descriptions")
+    live.add_argument("--yes", action="store_true", help="do not ask before starting servers")
+    live.add_argument("--allow-unsandboxed", action="store_true",
+                      help="start servers even when no sandbox (bubblewrap) is available")
+    live.add_argument("--live-allow-network", action="store_true",
+                      help="give sandboxed servers network access (needed by npx/uvx installs)")
+    live.add_argument("--live-timeout", type=float, default=20.0, metavar="SECONDS",
+                      help="per-server time limit (default 20)")
+    live.add_argument("--snapshot-dir", type=Path, metavar="DIR",
+                      help="save each server's tool list here, for 'kavach diff' later")
     s.add_argument("--no-defaults", action="store_true",
                    help="do not add the known per-user config locations when no path is given")
 
@@ -115,6 +127,14 @@ def main(argv: list[str] | None = None) -> int:
         min_severity=min_sev,
     )
 
+    if args.live:
+        code = _run_live(args, result, ignore, min_sev)
+        if code is not None:
+            return code
+    elif args.snapshot_dir:
+        print("kavach: --snapshot-dir needs --live", file=sys.stderr)
+        return EXIT_ERROR
+
     if args.write_baseline:
         count = baseline.write(args.write_baseline, result)
         print(f"baseline written to {args.write_baseline} ({count} finding(s) accepted)", file=sys.stderr)
@@ -137,6 +157,56 @@ def main(argv: list[str] | None = None) -> int:
     if fail_on is not None and any(f.effective_severity >= fail_on for f in result.findings):
         return EXIT_FINDINGS
     return EXIT_OK
+
+
+def _run_live(args: argparse.Namespace, result: ScanResult, ignore: list[str], min_sev: Severity) -> int | None:
+    local = [s for s in result.servers if s.command]
+    if not local:
+        print("kavach: --live found no local stdio servers to start", file=sys.stderr)
+        return None
+    sandbox = live.find_sandbox()
+    if not sandbox and not args.allow_unsandboxed:
+        print("kavach: --live needs a sandbox and none is available (bubblewrap on Linux).\n"
+              "        Re-run with --allow-unsandboxed only if you trust every server below.", file=sys.stderr)
+        for s in local:
+            print(f"          {s.name}: {' '.join([s.command or '', *s.args])}", file=sys.stderr)
+        return EXIT_ERROR
+    if not args.yes:
+        where = "inside a sandbox" if sandbox else "WITHOUT a sandbox, with your user's permissions"
+        print(f"kavach --live will start {len(local)} server(s) {where}:", file=sys.stderr)
+        for s in local:
+            print(f"  {s.name}: {' '.join([s.command or '', *s.args])}", file=sys.stderr)
+        if not sys.stdin.isatty():
+            print("kavach: refusing to start servers without confirmation; pass --yes", file=sys.stderr)
+            return EXIT_ERROR
+        if input("Start them? [y/N] ").strip().lower() not in {"y", "yes"}:
+            print("kavach: live inspection cancelled", file=sys.stderr)
+            return EXIT_ERROR
+
+    options = live.LiveOptions(timeout=args.live_timeout, allow_unsandboxed=args.allow_unsandboxed,
+                               allow_network=args.live_allow_network, sandbox=sandbox or "")
+    ignored = {i.upper() for i in ignore}
+    seen: set[tuple[str, tuple[str, ...]]] = set()
+    for server in local:
+        key = (server.command or "", tuple(server.args))
+        if key in seen:
+            continue  # the same server configured in several clients only needs to start once
+        seen.add(key)
+        report = live.inspect(server, options)
+        if report.skipped or report.error:
+            result.errors.append(f"live:{server.name}: {report.skipped or report.error}")
+            continue
+        print(f"kavach: live:{server.name} listed {len(report.tools)} tool(s)"
+              f"{'' if report.sandboxed else ' (unsandboxed)'}", file=sys.stderr)
+        if args.snapshot_dir:
+            live.write_snapshot(report, args.snapshot_dir)
+        result.files_scanned.append(f"live:{server.name}")
+        result.findings.extend(
+            f for f in live.scan_tools(report, result.errors)
+            if f.rule.id not in ignored and f.rule.id not in server.ignore and f.effective_severity >= min_sev
+        )
+    result.findings.sort(key=lambda f: (f.file, -f.effective_severity, f.line or 0, f.rule.id))
+    return None
 
 
 def _list_plugins() -> int:
