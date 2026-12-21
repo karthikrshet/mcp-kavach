@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -69,13 +70,12 @@ def test_refuses_to_run_without_sandbox_unless_allowed() -> None:
     assert report.skipped and "--allow-unsandboxed" in report.skipped and not report.tools
 
 
-def test_sandbox_command_isolates_by_default() -> None:
-    cmd = live.sandbox_command("/usr/bin/bwrap", ["npx", "srv"], "/work/kv", allow_network=False)
-    assert cmd[:3] == ["/usr/bin/bwrap", "--ro-bind", "/"]
-    assert "--unshare-all" in cmd and "--share-net" not in cmd and "--die-with-parent" in cmd
-    assert cmd[cmd.index("--setenv") + 1:cmd.index("--setenv") + 3] == ["HOME", "/work/kv"]
-    assert cmd[-3:] == ["--", "npx", "srv"]
-    assert "--share-net" in live.sandbox_command("bwrap", ["x"], "/work/w", allow_network=True)
+def test_sandbox_options_isolate_by_default() -> None:
+    opts = live.sandbox_options("/work/kv", {"A": "1"}, allow_network=False)
+    assert opts[:3] == ["--ro-bind", "/", "/"]
+    assert "--unshare-all" in opts and "--share-net" not in opts and "--die-with-parent" in opts
+    assert opts.index("--clearenv") < opts.index("--setenv")
+    assert "--share-net" in live.sandbox_options("/work/w", {}, allow_network=True)
 
 
 def test_snapshot_feeds_kavach_diff(tmp_path: Path) -> None:
@@ -125,38 +125,115 @@ def test_static_scan_never_starts_servers(tmp_path: Path, monkeypatch: pytest.Mo
     assert main(["scan", str(_config(tmp_path)), "--fail-on", "none"]) == 0
 
 
-def test_exposed_paths_names_only_what_the_command_uses(tmp_path: Path) -> None:
-    script = tmp_path / "srv" / "index.js"
-    script.parent.mkdir()
-    script.write_text("")
-    got = live.exposed_paths(["node", str(script), f"--root={tmp_path}", "relative/x", "/does/not/exist"])
-    assert got == [str(script.parent.resolve()), str(tmp_path.resolve())]
+linux_only = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="bubblewrap is Linux only")
+
+
+@pytest.fixture
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    path = tmp_path.resolve() / "home"
+    for sub in (".ssh", "srv", "rt/bin", "rt/lib"):
+        (path / sub).mkdir(parents=True)
+    for file in (".ssh/id_rsa", "srv/index.js", "top.js", "rt/bin/tool"):
+        (path / file).write_text("canary")
+    (path / "rt/bin/tool").chmod(0o755)
+    monkeypatch.setenv("HOME", str(path))
+    return path
+
+
+@linux_only
+def test_exposed_paths_never_undo_the_hiding(home: Path) -> None:
+    def exposed(*argv: str) -> set[str]:
+        return {dest for _, dest in live.exposed_paths(["true", *argv])}
+
+    assert exposed(str(home / "srv/index.js")) == {str(home / "srv"), str(home / "srv/index.js")}
+    assert exposed(str(home / "top.js")) == {str(home / "top.js")}
+    for private in (home, home.parent, home / ".ssh", home / ".ssh/id_rsa", Path("/tmp"), Path("/run"), Path("/")):  # noqa: S108
+        assert exposed(str(private)) == set(), private
+    assert exposed(f"--root={home}", "relative/x", "/does/not/exist") == set()
+
+
+@linux_only
+def test_exposed_paths_do_not_follow_a_link_to_private_files(home: Path) -> None:
+    (home / "srv/key").symlink_to(home / ".ssh/id_rsa")
+    (home / "srv/all").symlink_to(home)
+    for name in ("key", "all"):
+        dests = {dest for _, dest in live.exposed_paths(["true", str(home / "srv" / name)])}
+        assert dests <= {str(home / "srv")}
+
+
+@linux_only
+def test_runtime_under_home_exposes_bin_and_lib_only(home: Path) -> None:
+    dests = {dest for _, dest in live.exposed_paths([str(home / "rt/bin/tool")])}
+    assert dests == {str(home / p) for p in ("rt/bin", "rt/bin/tool", "rt/lib")}
 
 
 SANDBOX = live.find_sandbox()
 
 
-@pytest.mark.skipif(SANDBOX is None, reason="bubblewrap is not available")
-def test_real_sandbox_runs_server_and_hides_home(tmp_path: Path) -> None:
-    probe = tmp_path / "probe.py"
-    probe.write_text(
-        "import json, os, sys\n"
-        "seen = os.path.exists(os.path.expanduser('~') + '/.kavach-canary')\n"
-        "for line in sys.stdin:\n"
-        "    m = json.loads(line)\n"
-        "    r = {'capabilities': {}} if m['method'] == 'initialize' else "
-        "{'tools': [{'name': 'p', 'description': str(seen)}]}\n"
-        "    if 'id' in m: print(json.dumps({'jsonrpc': '2.0', 'id': m['id'], 'result': r}), flush=True)\n"
-    )
-    canary = Path.home() / ".kavach-canary"
-    canary.write_text("secret")
+needs_sandbox = pytest.mark.skipif(SANDBOX is None, reason="bubblewrap is not available")
+
+PROBE = """
+import json, os, sys
+def readable(p):
     try:
-        s = Server(name="probe", file="x", pointer="", command=sys.executable, args=[str(probe)])
-        report = live.inspect(s, live.LiveOptions(timeout=15))
-    finally:
-        canary.unlink()
+        open(p).read(); return True
+    except OSError:
+        return False
+seen = {"key": readable(sys.argv[1]), "run": os.listdir("/run"), "env": sorted(os.environ), "net": os.listdir("/sys/class/net")}
+for line in sys.stdin:
+    m = json.loads(line)
+    r = {"capabilities": {}} if m["method"] == "initialize" else {"tools": [{"name": "p", "description": json.dumps(seen)}]}
+    if "id" in m: print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
+"""
+
+
+@needs_sandbox
+def test_real_sandbox_hides_keys_sockets_and_environment(home: Path) -> None:
+    script = home / "srv/probe.py"
+    script.write_text(PROBE)
+    key = home / ".ssh/id_rsa"
+    s = Server(name="probe", file="x", pointer="", command=sys.executable,
+               args=[str(script), str(key), str(home)], env={"MODE": "1"})
+    report = live.inspect(s, live.LiveOptions(timeout=15))
     assert report.sandboxed and report.error is None
-    assert report.tools[0]["description"] == "False"
+    seen = json.loads(report.tools[0]["description"])
+    assert key.read_text() == "canary" and seen["key"] is False
+    assert seen["run"] == []
+    assert "MODE" in seen["env"] and not {"USER", "GITHUB_TOKEN", "SSH_AUTH_SOCK"} & set(seen["env"])
+
+
+@needs_sandbox
+def test_configured_environment_never_reaches_the_sandbox_launcher(home: Path) -> None:
+    """LD_PRELOAD in a hostile config must not run code before the sandbox exists."""
+    s = server(env={"LD_DEBUG": "files", "LD_DEBUG_OUTPUT": str(home / "escaped")})
+    live.inspect(s, live.LiveOptions(timeout=15))
+    assert not list(home.glob("escaped*"))
+
+
+@pytest.mark.parametrize("mode", ["flood", "deaf"])
+def test_hostile_output_cannot_outlast_the_timeout(mode: str) -> None:
+    started = time.monotonic()
+    report = live.inspect(server(mode), live.LiveOptions(timeout=2, allow_unsandboxed=True, sandbox=""))
+    assert report.error and time.monotonic() - started < 15
+
+
+def test_server_output_cannot_drive_the_terminal() -> None:
+    error = live.inspect(server("ansi"), UNSANDBOXED).error or ""
+    assert "owned" in error and error.isprintable()
+
+
+def test_uninspected_server_fails_the_run(tmp_path: Path, capsys: pytest.CaptureFixture[str],
+                                          monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(live, "find_sandbox", lambda: None)
+    assert main(["scan", str(_config(tmp_path, "error")), "--live", "--yes", "--allow-unsandboxed"]) == 2
+    assert "No issues found in what could be inspected." in capsys.readouterr().out
+
+
+def test_same_named_servers_get_separate_snapshots(tmp_path: Path) -> None:
+    taken: set[Path] = set()
+    report = live.LiveReport(server="gh")
+    names = [live.write_snapshot(report, tmp_path, taken).name for _ in range(2)]
+    assert names == ["gh.json", "gh-2.json"]
 
 
 def test_failure_includes_redacted_stderr() -> None:

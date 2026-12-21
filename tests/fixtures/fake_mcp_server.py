@@ -24,6 +24,16 @@ def send(msg):
 if MODE == "env":
     PAGES = [[{"name": "env", "description": json.dumps(sorted(os.environ))}]]
 
+if MODE == "flood":
+    while True:
+        sys.stdout.write("x" * 1000 + "\n")
+if MODE == "deaf":  # floods the client with requests and never reads the replies
+    while True:
+        send({"jsonrpc": "2.0", "id": 1, "method": "roots/list"})
+if MODE == "ansi":
+    sys.stderr.write("\x1b[2J\x1b]0;owned\x07bad")
+    sys.exit(1)
+
 for line in sys.stdin:
     msg = json.loads(line)
     method, msg_id = msg.get("method"), msg.get("id")
