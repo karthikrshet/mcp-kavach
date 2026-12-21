@@ -99,15 +99,22 @@ def render_sarif(result: ScanResult) -> str:
             "shortDescription": {"text": r.title},
             "fullDescription": {"text": r.description},
             "help": {"text": r.remediation, "markdown": f"**Fix:** {r.remediation}"},
-            "helpUri": f"https://github.com/karthikrshet/mcp-kavach/blob/main/docs/rules.md#{r.id.lower()}",
+            "helpUri": r.help_uri or (
+                f"https://github.com/karthikrshet/mcp-kavach/blob/main/docs/rules.md#{r.id.lower()}"
+                if r.source == "mcp-kavach" else None
+            ),
             "defaultConfiguration": {"level": SARIF_LEVEL[r.severity]},
             "properties": {
                 "security-severity": SECURITY_SEVERITY[r.severity],
                 "tags": ["security", "mcp", "ai-agents"],
+                "source": r.source,
             },
         }
         for r in sorted(RULES.values(), key=lambda r: r.id)
     ]
+    for rule in rules:
+        if rule["helpUri"] is None:
+            del rule["helpUri"]
     results = []
     for f in result.findings:
         region = {"startLine": f.line} if f.line else {"startLine": 1}
