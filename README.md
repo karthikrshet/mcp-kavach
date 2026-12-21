@@ -179,11 +179,12 @@ kavach diff .kavach/tools/github.json new/github.json   # later: what changed si
 
 Live mode is opt-in and built for servers you have not decided to trust yet:
 
-- **Sandboxed.** On Linux each server runs in [bubblewrap](https://github.com/containers/bubblewrap): a read-only system, an empty home and `/tmp` (your keys and dotfiles are not visible), new namespaces, and no network unless you pass `--live-allow-network`, which `npx` and `uvx` need to download packages. Paths the server's own command names are mounted read-only.
+- **Sandboxed.** On Linux each server runs in [bubblewrap](https://github.com/containers/bubblewrap): a read-only system, an empty home, `/tmp` and `/run` (your keys, dotfiles and `docker.sock` are not visible), new namespaces, and no network unless you pass `--live-allow-network`, which `npx` and `uvx` need to download packages. Paths the server's own command names are mounted read-only, except your home folder itself and private folders such as `~/.ssh` and `~/.aws`, which are never mounted.
 - **No sandbox, no run.** Where bubblewrap is not available (macOS, Windows), kavach refuses unless you pass `--allow-unsandboxed`. Then the server runs with your permissions, so use that only for servers you would run anyway.
 - **Asks first.** kavach lists the exact commands and waits for a yes. Scripts pass `--yes`.
 - **Nothing extra leaks in.** A server gets `PATH` and its own configured variables, nothing from your shell, and `${VAR}` references are never filled in from your environment.
-- **Bounded.** Each server gets a timeout (`--live-timeout`, default 20s) and limits on message size and page count. Its whole process group is killed afterwards. A server that fails is reported with the end of its error output, secrets redacted. It is never counted as clean.
+- **Bounded.** Each server gets a timeout (`--live-timeout`, default 20s) and limits on message size and page count. Its whole process group is killed afterwards. A server that fails is reported with the end of its error output, secrets redacted. It is never counted as clean: the run exits with code 2.
+- **Fresh folder.** Servers start in an empty temporary folder, so a config that uses a relative path (`python server.py`) needs an absolute one for live mode.
 - **Local only.** Remote URL servers are skipped: live mode never opens a network connection of its own.
 
 `--snapshot-dir` saves each tool list in the format `kavach diff` reads, so the same command gives you a trusted baseline to diff upgrades against.

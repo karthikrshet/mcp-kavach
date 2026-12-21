@@ -57,15 +57,18 @@ Prompt injection becomes dangerous when it can act. A Cline config with `"always
 
 | Threat | Control |
 | --- | --- |
-| Server reads keys, tokens or dotfiles | bubblewrap: read-only root, empty tmpfs home and `/tmp`; only paths named on its command line are mounted, read-only |
+| Server reads keys, tokens or dotfiles | bubblewrap: read-only root, empty tmpfs home, `/tmp` and `/run`; only paths named on its command line are mounted, read-only. The home folder itself and private folders (`.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`, `.config` and similar) are never mounted, including through symlinks |
+| Server reaches a host daemon such as Docker | `/run` is hidden, so its sockets are not there to connect to |
+| Config environment (`LD_PRELOAD`) attacks the launcher | Server variables are set inside the sandbox only. bubblewrap itself starts with a clean environment |
 | Server phones home | New network namespace; network only with `--live-allow-network` |
 | Server inherits the caller's secrets | Environment is `PATH` plus the server's configured variables; `${VAR}` references are dropped, never expanded |
-| Server hangs, floods output or never finishes paging | Hard timeout, 4 MiB message cap, 50-page cap, process group killed |
+| Server hangs, floods output or never finishes paging | Hard timeout enforced by a watchdog, 4 MiB message cap, 32 MiB total cap, 50-page cap, process group killed |
 | Server makes requests back to the client | Declined with a JSON-RPC error |
-| A failure reads as a clean result | Failures are listed as errors with a redacted stderr tail, never as "no issues" for that server |
+| A failure reads as a clean result | Failures are listed as errors with a redacted stderr tail, and the run exits with code 2 |
+| Server output drives the terminal | Control characters are stripped from errors and command lines |
 | Running without a sandbox by accident | Refused unless `--allow-unsandboxed`; confirmation required unless `--yes` |
 
-Out of scope: kernel or bubblewrap escapes, and anything a server does when you pass `--allow-unsandboxed`. Live mode reads tool descriptions. It does not call tools, so it cannot see what a tool does when invoked.
+Out of scope: kernel or bubblewrap escapes, world-readable files outside home (such as `/etc/passwd`), local network services when `--live-allow-network` is on, and anything a server does when you pass `--allow-unsandboxed`. Live mode reads tool descriptions. It does not call tools, so it cannot see what a tool does when invoked.
 
 ## Rule packs
 
