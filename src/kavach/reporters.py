@@ -59,7 +59,8 @@ def render_text(result: ScanResult, color: bool) -> str:
 
     counts = result.counts()
     if not result.findings:
-        out.append(c(GREEN, "No new issues found." if result.baselined else "No issues found."))
+        out.append(c(GREEN, "No new issues found." if result.baselined else "No issues found."
+                     if not result.incomplete else "No issues found in what could be inspected."))
     else:
         parts = [c(COLORS[Severity[k.upper()]], f" {n} {k} ") for k, n in counts.items() if n]
         out.append(f"{len(result.findings)} finding(s): " + " ".join(parts))
@@ -166,7 +167,7 @@ def render_markdown(result: ScanResult) -> str:
             msg = f.message.replace("|", "\\|")
             lines.append(f"| {f.effective_severity.label()} | `{f.rule.id}` | `{loc}` | {msg} |")
     else:
-        lines.append("No issues found.")
+        lines.append("No issues found in what could be inspected." if result.incomplete else "No issues found.")
     return "\n".join(lines) + "\n"
 
 

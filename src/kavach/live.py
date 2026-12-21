@@ -43,6 +43,7 @@ from .rules.secrets import PROVIDER_PATTERNS, SENSITIVE_KEY
 PROTOCOL_VERSION = "2025-06-18"
 MAX_MESSAGE_BYTES = 4 * 1024 * 1024
 MAX_PAGES = 50
+MAX_TOTAL_BYTES = 32 * 1024 * 1024
 STDERR_TAIL = 600
 REDACTED = "[redacted]"
 _PLACEHOLDER = re.compile(r"\$\{[^}]*\}|\$\{\{[^}]*\}\}")
@@ -78,7 +79,8 @@ def find_sandbox() -> str | None:
         return None
     try:
         probe = subprocess.run(  # noqa: S603 - fixed argv, probes that the sandbox works
-            [bwrap, "--ro-bind", "/", "/", "--dev", "/dev", "--unshare-all", "--die-with-parent", "true"],
+            [bwrap, "--ro-bind", "/", "/", "--dev", "/dev", "--clearenv", "--unshare-all",
+             "--die-with-parent", "true"],
             capture_output=True, timeout=10, check=False,
         )
     except (OSError, subprocess.SubprocessError):
@@ -86,45 +88,97 @@ def find_sandbox() -> str | None:
     return bwrap if probe.returncode == 0 else None
 
 
-def exposed_paths(argv: list[str]) -> list[str]:
-    """Paths the server's own command line names, so a hidden home still lets ``node ~/srv/index.js`` run.
+# Never mounted, even when a config names them: a hostile config would name exactly these.
+PRIVATE_DIRS = {".ssh", ".aws", ".gnupg", ".kube", ".docker", ".config", ".netrc", ".password-store", ".mozilla"}
 
-    A named file exposes its folder (scripts import their neighbours); a named folder exposes
-    itself. Both are mounted read-only.
+
+def _hidden_roots() -> list[str]:
+    """Directories replaced by an empty tmpfs inside the sandbox."""
+    home = os.path.realpath(os.path.expanduser("~"))
+    roots = ["/tmp", "/run"]  # noqa: S108 - mount points; /run holds docker.sock and agent sockets
+    return [*roots, home] if home != "/" and home not in roots else roots
+
+
+def _within(path: str, root: str) -> bool:
+    return path == root or path.startswith(root.rstrip("/") + "/")
+
+
+def exposed_paths(argv: list[str]) -> list[tuple[str, str]]:
+    """(source, destination) mounts the command line needs from the hidden directories.
+
+    A named file exposes its folder, because scripts import their neighbours, unless that folder is
+    the home directory itself: then only the file is exposed. A runtime installed under home (nvm,
+    pyenv, a virtualenv) exposes its ``bin`` and ``lib``. Everything is mounted read-only.
     """
-    out: list[str] = []
-    for arg in argv:
+    home = os.path.realpath(os.path.expanduser("~"))
+    roots = _hidden_roots()
+    out: list[tuple[str, str]] = []
+
+    def add(dest: str) -> None:
+        source = os.path.realpath(dest)
+        if not os.path.exists(source) or _within(source, "/run"):
+            return
+        for path in (source, dest):
+            if any(_within(root, path) for root in roots):
+                return  # a hidden root or one of its parents: would undo the hiding
+            if _within(path, home) and os.path.relpath(path, home).split(os.sep)[0] in PRIVATE_DIRS:
+                return
+        hidden = any(_within(p, root) for p in (source, dest) for root in roots)
+        if hidden and (source, dest) not in out:
+            out.append((source, dest))
+
+    def add_file(path: str) -> None:
+        for candidate in (path, os.path.realpath(path)):
+            add(candidate)
+            add(os.path.dirname(candidate))
+
+    command = shutil.which(argv[0]) if argv else None
+    if command:
+        command = os.path.abspath(command)
+        add_file(command)
+        for candidate in (command, os.path.realpath(command)):
+            folder = os.path.dirname(candidate)
+            if os.path.basename(folder) == "bin":
+                add(os.path.join(os.path.dirname(folder), "lib"))
+                add(os.path.join(os.path.dirname(folder), "pyvenv.cfg"))
+    for arg in argv[1:]:
         value = arg.split("=", 1)[1] if arg.startswith("-") and "=" in arg else arg
-        if not os.path.isabs(value):
-            continue
-        path = os.path.realpath(value)
-        target = path if os.path.isdir(path) else os.path.dirname(path) if os.path.exists(path) else None
-        if target and target != "/" and target not in out:
-            out.append(target)
-    return out
+        if os.path.isabs(value) and os.path.exists(value):
+            value = os.path.normpath(value)
+            if os.path.isdir(value):
+                add(value)
+                add(os.path.realpath(value))
+            else:
+                add_file(value)
+    # Parents first, so a nested mount is not covered by a later one.
+    return sorted(out, key=lambda pair: pair[1])
 
 
-def sandbox_command(bwrap: str, argv: list[str], workdir: str, *, allow_network: bool,
-                    expose: list[str] | None = None) -> list[str]:
-    """Wrap argv in bubblewrap: read-only system, private writable home and /tmp, new namespaces."""
-    home = os.path.expanduser("~")
-    # "/tmp" here is a mount point inside the sandbox, replaced by an empty tmpfs, not a temp file.
-    cmd = [bwrap, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"]  # noqa: S108
-    if home not in {"/", "/tmp", workdir}:  # noqa: S108
-        cmd += ["--tmpfs", home]  # hide the user's dotfiles, keys and tokens
-    for path in expose or []:
-        cmd += ["--ro-bind", path, path]
-    cmd += [
-        "--bind", workdir, workdir,
-        "--setenv", "HOME", workdir,
-        "--chdir", workdir,
-        "--unshare-all",
-        "--die-with-parent",
-        "--new-session",
-    ]
+def sandbox_options(workdir: str, env: dict[str, str], *, allow_network: bool,
+                    expose: list[tuple[str, str]] | None = None) -> list[str]:
+    """Bubblewrap options: read-only system, hidden home, /tmp and /run, new namespaces.
+
+    The server's variables are set with ``--setenv`` after ``--clearenv``, so they apply inside the
+    sandbox only. Putting them in bubblewrap's own environment would let a config's ``LD_PRELOAD``
+    run code before the sandbox exists.
+    """
+    opts = ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
+    for root in _hidden_roots():
+        if os.path.isdir(root):
+            opts += ["--tmpfs", root]
     if allow_network:
-        cmd.append("--share-net")
-    return [*cmd, "--", *argv]
+        resolver = os.path.realpath("/etc/resolv.conf")
+        if _within(resolver, "/run") and os.path.exists(resolver):
+            opts += ["--ro-bind", resolver, resolver]  # systemd-resolved keeps DNS settings in /run
+    for source, dest in expose or []:
+        opts += ["--ro-bind", source, dest]
+    opts += ["--bind", workdir, workdir, "--chdir", workdir, "--clearenv"]
+    for key, value in env.items():
+        opts += ["--setenv", key, value]
+    opts += ["--unshare-all", "--die-with-parent", "--new-session"]
+    if allow_network:
+        opts.append("--share-net")
+    return opts
 
 
 def server_env(server: Server, workdir: str) -> dict[str, str]:
@@ -135,7 +189,8 @@ def server_env(server: Server, workdir: str) -> dict[str, str]:
             if key in os.environ:
                 env[key] = os.environ[key]
     for key, value in server.env.items():
-        if isinstance(value, str) and not _PLACEHOLDER.search(value):
+        valid = key and "=" not in key and "\0" not in f"{key}{value}"
+        if valid and isinstance(value, str) and not _PLACEHOLDER.search(value):
             env[key] = value
     return env
 
@@ -151,32 +206,44 @@ def inspect(server: Server, options: LiveOptions) -> LiveReport:
         report.skipped = "no sandbox available (bubblewrap on Linux); pass --allow-unsandboxed to run it anyway"
         return report
 
-    with tempfile.TemporaryDirectory(prefix="kavach-live-") as workdir:
-        argv = [server.command, *server.args]
-        if bwrap:
-            argv = sandbox_command(bwrap, argv, workdir, allow_network=options.allow_network,
-                                   expose=exposed_paths(argv))
-            report.sandboxed = True
-        else:
-            resolved = shutil.which(server.command)
-            if resolved:
-                argv[0] = resolved
+    argv = [server.command, *server.args]
+    if any("\0" in arg for arg in argv):
+        report.error = "command line contains a NUL byte"
+        return report
+    # Windows can hold a dying process's folder open for a moment; that must not crash the scan.
+    with tempfile.TemporaryDirectory(prefix="kavach-live-", ignore_cleanup_errors=True) as workdir:
+        workdir = os.path.realpath(workdir)
         env = server_env(server, workdir)
-        with tempfile.TemporaryFile() as stderr:
-            try:
-                report.tools = _list_tools(argv, env, workdir, options.timeout, stderr)
-            except LiveError as exc:
-                tail = _stderr_tail(stderr, [v for k, v in server.env.items() if SENSITIVE_KEY.search(k)])
-                report.error = f"{exc}" + (f"; server said: {tail}" if tail else "")
+        tail = bytearray()
+        try:
+            if bwrap:
+                report.sandboxed = True
+                opts = sandbox_options(workdir, env, allow_network=options.allow_network, expose=exposed_paths(argv))
+                # Options travel over a file descriptor: on the command line, any local user could
+                # read the server's configured credentials with ps.
+                with tempfile.TemporaryFile() as handle:
+                    handle.write(b"".join(os.fsencode(o) + b"\0" for o in opts))
+                    handle.seek(0)
+                    fd = handle.fileno()
+                    report.tools = _list_tools([bwrap, "--args", str(fd), "--", *argv],
+                                               {"PATH": os.defpath}, workdir, options.timeout, tail, (fd,))
+            else:
+                argv[0] = shutil.which(argv[0]) or argv[0]
+                report.tools = _list_tools(argv, env, workdir, options.timeout, tail)
+        except LiveError as exc:
+            said = _stderr_tail(bytes(tail), [v for k, v in server.env.items() if SENSITIVE_KEY.search(k)])
+            report.error = _printable(f"{exc}" + (f"; server said: {said}" if said else ""))
     return report
 
 
-def _stderr_tail(stream: IO[bytes], secrets: list[str]) -> str:
+def _printable(text: str) -> str:
+    """Drop control characters: server output must not be able to drive the user's terminal."""
+    return "".join(c if c.isprintable() else " " for c in text)
+
+
+def _stderr_tail(raw: bytes, secrets: list[str]) -> str:
     """The end of what the server printed, flattened, with credentials redacted."""
-    stream.seek(0, os.SEEK_END)
-    size = stream.tell()
-    stream.seek(max(0, size - 8192))
-    text = " ".join(stream.read().decode("utf-8", "replace").split())
+    text = " ".join(raw.decode("utf-8", "replace").split())
     for value in sorted((v for v in secrets if isinstance(v, str) and len(v) >= 6), key=len, reverse=True):
         text = text.replace(value, REDACTED)
     for _, pattern in PROVIDER_PATTERNS:
@@ -201,7 +268,7 @@ def display_command(server: Server) -> str:
         else:
             parts.append(arg)
             hide_next = arg.startswith("-") and bool(SENSITIVE_KEY.search(arg))
-    return " ".join(parts)
+    return _printable(" ".join(parts))
 
 
 def scan_tools(report: LiveReport, errors: list[str]) -> list[Finding]:
@@ -215,10 +282,15 @@ def scan_tools(report: LiveReport, errors: list[str]) -> list[Finding]:
     return findings
 
 
-def write_snapshot(report: LiveReport, directory: Path) -> Path:
+def write_snapshot(report: LiveReport, directory: Path, taken: set[Path] | None = None) -> Path:
+    """Save the tool list. ``taken`` holds files written in this run, so same-named servers don't collide."""
     directory.mkdir(parents=True, exist_ok=True)
     safe = re.sub(r"[^A-Za-z0-9._-]+", "_", report.server).strip("._") or "server"
-    path = directory / f"{safe}.json"
+    path, n = directory / f"{safe}.json", 2
+    while taken is not None and path in taken:
+        path, n = directory / f"{safe}-{n}.json", n + 1
+    if taken is not None:
+        taken.add(path)
     path.write_text(json.dumps({"tools": report.tools}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return path
 
@@ -227,25 +299,34 @@ def write_snapshot(report: LiveReport, directory: Path) -> Path:
 
 
 def _list_tools(argv: list[str], env: dict[str, str], cwd: str, timeout: float,
-                stderr: IO[bytes] | None = None) -> list[dict[str, Any]]:
+                stderr_tail: bytearray, pass_fds: tuple[int, ...] = ()) -> list[dict[str, Any]]:
     deadline = time.monotonic() + timeout
     popen_kwargs: dict[str, Any] = {}
     if sys.platform == "win32":
-        popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
+        popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
     else:
-        popen_kwargs["start_new_session"] = True
+        popen_kwargs.update(start_new_session=True, pass_fds=pass_fds)
     try:
         proc = subprocess.Popen(  # noqa: S603 - the user explicitly asked to start this server
-            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=stderr if stderr is not None else subprocess.DEVNULL,
+            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             env=env, cwd=cwd, **popen_kwargs,
         )
-    except OSError as exc:
-        raise LiveError(f"could not start: {exc.strerror or exc}") from exc
+    except (OSError, ValueError) as exc:
+        raise LiveError(f"could not start: {getattr(exc, 'strerror', None) or exc}") from exc
 
     lines: queue.Queue[bytes | None] = queue.Queue()
-    assert proc.stdout is not None and proc.stdin is not None
-    threading.Thread(target=_pump, args=(proc.stdout, lines), daemon=True).start()
+    assert proc.stdin is not None and proc.stdout is not None and proc.stderr is not None
+    readers = [
+        threading.Thread(target=_pump, args=(proc.stdout, lines), daemon=True),
+        threading.Thread(target=_drain, args=(proc.stderr, stderr_tail), daemon=True),
+    ]
+    for reader in readers:
+        reader.start()
+    # Reads honour the deadline themselves. The watchdog covers writes: a server that never reads
+    # its input fills the pipe, and the write would block for as long as it liked.
+    watchdog = threading.Timer(timeout, _kill, args=(proc,))
+    watchdog.daemon = True
+    watchdog.start()
     rpc = _Rpc(proc.stdin, lines, deadline)
     try:
         init = rpc.call("initialize", {
@@ -269,7 +350,8 @@ def _list_tools(argv: list[str], env: dict[str, str], cwd: str, timeout: float,
             cursor = nxt
         raise LiveError(f"tools/list returned more than {MAX_PAGES} pages")
     finally:
-        _terminate(proc)
+        watchdog.cancel()
+        _terminate(proc, readers)
 
 
 class _Rpc:
@@ -320,13 +402,13 @@ class _Rpc:
 
 
 def _pump(stream: IO[bytes], out: queue.Queue[bytes | None]) -> None:
+    total = 0
     try:
-        while True:
+        while total <= MAX_TOTAL_BYTES:
             line = stream.readline(MAX_MESSAGE_BYTES + 1)
-            if not line:
-                break
-            if len(line) > MAX_MESSAGE_BYTES and not line.endswith(b"\n"):
-                break  # oversized message: stop reading; the caller times out or sees EOF
+            total += len(line)
+            if not line or len(line) > MAX_MESSAGE_BYTES:
+                break  # end of output, or a message too large to accept
             out.put(line)
     except (OSError, ValueError):
         pass
@@ -334,22 +416,38 @@ def _pump(stream: IO[bytes], out: queue.Queue[bytes | None]) -> None:
         out.put(None)
 
 
-def _terminate(proc: subprocess.Popen[bytes]) -> None:
-    # Kill first, close pipes after: the reader thread holds stdout's lock while blocked in
-    # readline, so closing it before the process dies would hang until the server chose to exit.
-    if proc.poll() is None:
-        try:
-            if sys.platform == "win32":
-                proc.kill()
-            else:
-                os.killpg(proc.pid, signal.SIGKILL)
-        except OSError:
-            proc.kill()
+def _drain(stream: IO[bytes], tail: bytearray) -> None:
+    """Keep only the end of stderr, so a noisy server can fill neither memory nor disk."""
+    with contextlib.suppress(OSError, ValueError):
+        while chunk := stream.read1(4096):  # type: ignore[attr-defined]
+            tail += chunk
+            del tail[:-8192]
+
+
+def _kill(proc: subprocess.Popen[bytes]) -> None:
+    # The whole group, even if the leader already exited: it may have left children behind.
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],  # noqa: S603, S607
+                           capture_output=True, timeout=5, check=False)
+        else:
+            os.killpg(proc.pid, signal.SIGKILL)
+    with contextlib.suppress(OSError):
+        proc.kill()
+
+
+def _terminate(proc: subprocess.Popen[bytes], readers: list[threading.Thread]) -> None:
+    # Kill first, close pipes after: a reader blocked in readline holds its stream's lock, so
+    # closing the stream before the process dies would hang until the server chose to exit.
+    _kill(proc)
     with contextlib.suppress(subprocess.TimeoutExpired):
         proc.wait(timeout=5)
-    for stream in (proc.stdin, proc.stdout):
-        try:
-            if stream:
-                stream.close()
-        except OSError:
-            pass
+    for reader in readers:
+        reader.join(timeout=1)
+    with contextlib.suppress(OSError):
+        if proc.stdin:
+            proc.stdin.close()
+    # A child that escaped the group can still hold a pipe open. Leave that stream alone.
+    for reader, stream in zip(readers, (proc.stdout, proc.stderr), strict=True):
+        if stream and not reader.is_alive():
+            stream.close()

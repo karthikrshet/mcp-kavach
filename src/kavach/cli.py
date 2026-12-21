@@ -156,6 +156,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if fail_on is not None and any(f.effective_severity >= fail_on for f in result.findings):
         return EXIT_FINDINGS
+    if result.incomplete:
+        print(f"kavach: {result.incomplete} server(s) could not be inspected", file=sys.stderr)
+        return EXIT_ERROR  # a server that was not checked must not pass a CI gate
     return EXIT_OK
 
 
@@ -186,20 +189,22 @@ def _run_live(args: argparse.Namespace, result: ScanResult, ignore: list[str], m
     options = live.LiveOptions(timeout=args.live_timeout, allow_unsandboxed=args.allow_unsandboxed,
                                allow_network=args.live_allow_network, sandbox=sandbox or "")
     ignored = {i.upper() for i in ignore}
-    seen: set[tuple[str, tuple[str, ...]]] = set()
+    seen: set[tuple[str, tuple[str, ...], tuple[tuple[str, str], ...]]] = set()
+    written: set[Path] = set()
     for server in local:
-        key = (server.command or "", tuple(server.args))
+        key = (server.command or "", tuple(server.args), tuple(sorted(server.env.items())))
         if key in seen:
             continue  # the same server configured in several clients only needs to start once
         seen.add(key)
         report = live.inspect(server, options)
         if report.skipped or report.error:
             result.errors.append(f"live:{server.name}: {report.skipped or report.error}")
+            result.incomplete += 1
             continue
         print(f"kavach: live:{server.name} listed {len(report.tools)} tool(s)"
               f"{'' if report.sandboxed else ' (unsandboxed)'}", file=sys.stderr)
         if args.snapshot_dir:
-            live.write_snapshot(report, args.snapshot_dir)
+            live.write_snapshot(report, args.snapshot_dir, written)
         result.files_scanned.append(f"live:{server.name}")
         result.findings.extend(
             f for f in live.scan_tools(report, result.errors)
