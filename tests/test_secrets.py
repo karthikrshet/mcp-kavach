@@ -71,3 +71,8 @@ def test_redact_never_reveals_full_value():
     out = redact(secret)
     assert out.startswith("abcd") and "qrst" not in out and "26 chars" in out
     assert redact("short") == "*****"
+
+
+@pytest.mark.parametrize("value", ["${{ secrets.API_TOKEN }}", "${{secrets.X}}", "${{ inputs.token }}"])
+def test_double_brace_templates_are_references(server, value):
+    assert scan_server(server(env={"API_TOKEN": value})) == []
