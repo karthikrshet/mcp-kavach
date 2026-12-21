@@ -51,6 +51,10 @@ Prompt injection becomes dangerous when it can act. A Cline config with `"always
 - **Remote tool lists.** Tool descriptions served live by a remote server are only checked if you export them to a JSON file first. The Python API (`kavach.scanner.scan_text`) can also check descriptions your own client fetches.
 - **Novel phrasing.** Pattern rules catch known injection phrasing with few false positives. A determined attacker can word around them. A clean report lowers risk; it does not prove safety.
 
+## Rule packs
+
+Rule packs are Python code. kavach loads only packages installed in its own environment through the `kavach.rules` entry point, never anything from the repository being scanned, so scanning an untrusted repository cannot load a pack. Treat a pack like any dependency: install packs you trust and pin their versions. `--no-plugins` or `KAVACH_NO_PLUGINS=1` turns them off.
+
 ## Design choices
 
 - **Static and read-only**, so scanning an untrusted config is itself safe.

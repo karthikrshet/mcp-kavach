@@ -19,7 +19,7 @@ from typing import Any
 
 from . import discovery
 from .models import Finding, ScanResult, TextDocument
-from .rules import TEXT_CHECKS, load_all
+from .rules import TEXT_CHECKS, load_all, run_checks
 from .rules.changes import KV601, KV602, KV603, KV604
 from .scanner import display_path, locate_line
 
@@ -73,7 +73,7 @@ def parse_snapshot(data: Any, label: str) -> dict[str, Tool]:
 def _text_rules(text: str) -> dict[tuple[str, str], Finding]:
     """Text findings keyed by (rule, message), so a new pattern under an already-firing rule still counts."""
     doc = TextDocument(file="", location="", text=text)
-    return {(f.rule.id, f.message): f for check in TEXT_CHECKS for f in check(doc)}
+    return {(f.rule.id, f.message): f for f in run_checks(TEXT_CHECKS, doc, errors=[])}
 
 
 def diff(old: dict[str, Tool], new: dict[str, Tool], file: str) -> list[Finding]:

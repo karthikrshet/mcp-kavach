@@ -1,0 +1,17 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "kavach-acme"
+version = "0.1.0"
+description = "Example mcp-kavach rule pack: allow MCP servers only from approved npm scopes."
+requires-python = ">=3.10"
+dependencies = ["mcp-kavach>=1.1"]
+
+# This line is what makes it a rule pack: kavach imports kavach_acme.rules at start-up.
+[project.entry-points."kavach.rules"]
+acme = "kavach_acme.rules"
+
+[tool.hatch.build.targets.wheel]
+packages = ["kavach_acme"]

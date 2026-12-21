@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import discovery
 from .models import Finding, ScanResult, Server, Severity, TextDocument
-from .rules import CONFIG_CHECKS, RULES, SERVER_CHECKS, TEXT_CHECKS, load_all
+from .rules import CONFIG_CHECKS, RULES, SERVER_CHECKS, TEXT_CHECKS, load_all, run_checks
 
 load_all()
 
@@ -53,7 +53,7 @@ def scan(
 
         try:
             findings = (
-                _scan_text_file(shown, text) if discovery.is_text_document(path)
+                _scan_text_file(shown, text, result.errors) if discovery.is_text_document(path)
                 else _scan_json_file(shown, path, text, result)
             )
         except (RecursionError, MemoryError) as exc:
@@ -78,9 +78,9 @@ def scan(
     return result
 
 
-def _scan_text_file(shown: str, text: str) -> list[Finding]:
+def _scan_text_file(shown: str, text: str, errors: list[str] | None = None) -> list[Finding]:
     doc = TextDocument(file=shown, location="", text=text, line_offset=1)
-    return [f for check in TEXT_CHECKS for f in check(doc)]
+    return run_checks(TEXT_CHECKS, doc, errors=errors if errors is not None else [])
 
 
 def _scan_json_file(shown: str, path: Path, text: str, result: ScanResult) -> list[Finding] | None:
@@ -105,18 +105,19 @@ def _scan_json_file(shown: str, path: Path, text: str, result: ScanResult) -> li
 
     servers = discovery.extract_servers(data, shown)
     is_manifest = isinstance(data, dict) and isinstance(data.get("tools"), list)
-    findings: list[Finding] = [f for check in CONFIG_CHECKS for f in check(data, shown)]
+    findings: list[Finding] = run_checks(CONFIG_CHECKS, data, shown, errors=result.errors)
     if not servers and not is_manifest and not findings:
         return None  # an unrelated JSON file, such as package.json
 
     for server in servers:
         result.servers.append(server)
-        for check in SERVER_CHECKS:
-            findings.extend(f for f in check(server) if f.rule.id not in server.ignore)
+        findings.extend(
+            f for f in run_checks(SERVER_CHECKS, server, errors=result.errors) if f.rule.id not in server.ignore
+        )
 
     docs, truncated = discovery.walk_descriptions(data, shown)
     for doc in docs:
-        findings.extend(f for check in TEXT_CHECKS for f in check(doc))
+        findings.extend(run_checks(TEXT_CHECKS, doc, errors=result.errors))
     if truncated:
         result.errors.append(
             f"{shown}: content nested deeper than {discovery.MAX_JSON_DEPTH} levels was not scanned"
@@ -164,7 +165,7 @@ def _dedupe(findings: list[Finding]) -> list[Finding]:
 
 def scan_server(server: Server) -> list[Finding]:
     """Run every server rule against one in-memory server definition (used by the API and tests)."""
-    return [f for check in SERVER_CHECKS for f in check(server) if f.rule.id not in server.ignore]
+    return [f for f in run_checks(SERVER_CHECKS, server, errors=[]) if f.rule.id not in server.ignore]
 
 
 def scan_text(text: str, file: str = "<text>") -> list[Finding]:

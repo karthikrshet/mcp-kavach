@@ -34,6 +34,8 @@ class Rule:
     severity: Severity
     description: str
     remediation: str
+    help_uri: str | None = None
+    source: str = "mcp-kavach"  # set to the plugin's name for rules that come from a rule pack
 
 
 @dataclass

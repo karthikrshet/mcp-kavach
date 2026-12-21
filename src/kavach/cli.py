@@ -6,7 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import __version__, baseline
+from . import __version__, baseline, plugins
 from .models import Severity
 from .reporters import render
 from .rules import RULES
@@ -23,7 +23,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"mcp-kavach {__version__}")
     sub = parser.add_subparsers(dest="command")
 
-    s = sub.add_parser("scan", help="scan config files, skill folders or a whole repository")
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--no-plugins", action="store_true",
+                        help="do not load installed rule packs (same as KAVACH_NO_PLUGINS=1)")
+
+    s = sub.add_parser("scan", parents=[common], help="scan config files, skill folders or a whole repository")
     s.add_argument("paths", nargs="*", type=Path, help="files or directories (default: known config locations)")
     s.add_argument("-f", "--format", choices=["text", "json", "sarif", "markdown"], default="text")
     s.add_argument("-o", "--output", type=Path, help="write the report to a file instead of stdout")
@@ -39,7 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-defaults", action="store_true",
                    help="do not add the known per-user config locations when no path is given")
 
-    d = sub.add_parser("diff", help="compare two snapshots of a server's tools and flag risky changes")
+    d = sub.add_parser("diff", parents=[common], help="compare two snapshots of a server's tools and flag risky changes")
     d.add_argument("old", type=Path, help="tool list before the upgrade (manifest or tools/list response)")
     d.add_argument("new", type=Path, help="tool list after the upgrade")
     d.add_argument("-f", "--format", choices=["text", "json", "sarif", "markdown"], default="text")
@@ -47,8 +51,9 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--fail-on", default="high", metavar="SEVERITY",
                    help="exit 1 if any change is at or above this severity (default: high; 'none' to never fail)")
 
-    sub.add_parser("rules", help="list every rule")
-    e = sub.add_parser("explain", help="describe one rule")
+    sub.add_parser("rules", parents=[common], help="list every rule, including rules from installed rule packs")
+    sub.add_parser("plugins", help="list installed rule packs and whether they loaded")
+    e = sub.add_parser("explain", parents=[common], help="describe one rule")
     e.add_argument("rule_id")
     return parser
 
@@ -56,16 +61,25 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     raw = list(sys.argv[1:] if argv is None else argv)
-    if not raw or raw[0] not in {"scan", "diff", "rules", "explain", "-h", "--help", "--version"}:
+    if not raw or raw[0] not in {"scan", "diff", "rules", "plugins", "explain", "-h", "--help", "--version"}:
         raw = ["scan", *raw]  # "kavach ./repo" is shorthand for "kavach scan ./repo"
     args = parser.parse_args(raw)
+
+    if args.command == "plugins":
+        return _list_plugins()
+    if not getattr(args, "no_plugins", False) and not plugins.disabled_by_env():
+        for plugin in plugins.load_plugins():
+            if plugin.error:
+                print(f"kavach: rule pack '{plugin.name}' ({plugin.package}) was not loaded: {plugin.error}",
+                      file=sys.stderr)
 
     if args.command == "diff":
         return _run_diff(args)
 
     if args.command == "rules":
-        for r in sorted(RULES.values(), key=lambda r: r.id):
-            print(f"{r.id}  {r.severity.label():<8}  {r.title}")
+        for r in sorted(RULES.values(), key=lambda r: (r.source != "mcp-kavach", r.id)):
+            origin = "" if r.source == "mcp-kavach" else f"  [rule pack: {r.source}]"
+            print(f"{r.id:<9} {r.severity.label():<8}  {r.title}{origin}")
         return EXIT_OK
 
     if args.command == "explain":
@@ -123,6 +137,20 @@ def main(argv: list[str] | None = None) -> int:
     if fail_on is not None and any(f.effective_severity >= fail_on for f in result.findings):
         return EXIT_FINDINGS
     return EXIT_OK
+
+
+def _list_plugins() -> int:
+    if plugins.disabled_by_env():
+        print("Rule packs are disabled by KAVACH_NO_PLUGINS.")
+        return EXIT_OK
+    loaded = plugins.load_plugins()
+    if not loaded:
+        print("No rule packs installed. See docs/plugins.md to write one.")
+        return EXIT_OK
+    for p in loaded:
+        status = f"{len(p.rules)} rule(s): {', '.join(p.rules)}" if not p.error else f"NOT LOADED: {p.error}"
+        print(f"{p.name}  ({p.package} {p.version})  {status}")
+    return EXIT_ERROR if any(p.error for p in loaded) else EXIT_OK
 
 
 def _run_diff(args: argparse.Namespace) -> int:

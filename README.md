@@ -288,7 +288,8 @@ kavach scan [PATHS...] [options]
       --no-defaults                         do not add known config locations
 
 kavach diff OLD.json NEW.json [options]       compare two tool snapshots (-f, -o and --fail-on as above)
-kavach rules                                list every rule
+kavach rules                                list every rule, including rules from installed packs
+kavach plugins                              list installed rule packs and whether they loaded
 kavach explain KV304                        describe one rule and its fix
 ```
 
@@ -315,6 +316,17 @@ Fixing is better. When a finding is a reviewed, deliberate choice:
 ```
 
 Or pass `--ignore KV101` for a whole run.
+
+## Rule packs
+
+Add your own rules as an installable package: company policy, an internal registry, a pattern specific to your stack. Pack rules run next to the built-in ones, in every output format and in CI.
+
+```bash
+pip install mcp-kavach ./examples/rule-pack-acme
+kavach plugins    # acme  (kavach-acme 0.1.0)  1 rule(s): ACME001
+```
+
+A pack is a normal Python package with a `kavach.rules` entry point. A broken pack is reported and skipped, never fatal, and `--no-plugins` turns packs off. Start from [examples/rule-pack-acme](examples/rule-pack-acme) and read the [rule pack guide](docs/plugins.md).
 
 ## Python API
 
@@ -374,7 +386,7 @@ It ships everywhere developers already have it, and the standard library covers 
 - [x] `kavach diff` to catch rug pulls between server versions
 - [x] GitHub Action on the Marketplace, with pull request annotations and rug-pull checks
 - [ ] `kavach scan --live`: list tools from running stdio servers in a sandbox and scan their descriptions
-- [ ] Rule packs as plugins
+- [x] Rule packs as plugins, through a `kavach.rules` entry point
 - [x] Continue and JetBrains (Junie, AI Assistant, Air) configs, plus Cursor, Continue and Copilot rule folders
 
 Ideas and rule proposals are welcome in [issues](https://github.com/karthikrshet/mcp-kavach/issues).
