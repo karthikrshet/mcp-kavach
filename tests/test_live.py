@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import io
 import json
+import queue
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -215,6 +218,18 @@ def test_hostile_output_cannot_outlast_the_timeout(mode: str) -> None:
     started = time.monotonic()
     report = live.inspect(server(mode), live.LiveOptions(timeout=2, allow_unsandboxed=True, sandbox=""))
     assert report.error and time.monotonic() - started < 15
+
+
+def test_kill_at_the_deadline_is_reported_as_a_timeout() -> None:
+    """The watchdog and the reader hit the deadline together; either may win."""
+    lines: queue.Queue[bytes | None] = queue.Queue()
+    lines.put(None)
+    rpc = live._Rpc(io.BytesIO(), lines, time.monotonic() + 0.05)
+    lines.get()
+    threading.Timer(0.06, lines.put, args=(None,)).start()
+    with pytest.raises(live.LiveError, match="timed out"):
+        rpc.call("initialize", {})
+    assert "timed out" in str(rpc._gone("server exited", "initialize"))
 
 
 def test_server_output_cannot_drive_the_terminal() -> None:

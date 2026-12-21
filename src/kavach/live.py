@@ -363,7 +363,11 @@ class _Rpc:
             self.stdin.write(json.dumps(message).encode() + b"\n")
             self.stdin.flush()
         except OSError as exc:
-            raise LiveError("server closed its input") from exc
+            raise self._gone("server closed its input", "the server to read its input") from exc
+
+    def _gone(self, message: str, waiting: str) -> LiveError:
+        """Past the deadline the watchdog has killed the server, so the cause is the timeout."""
+        return LiveError(f"timed out waiting for {waiting}" if time.monotonic() >= self.deadline else message)
 
     def notify(self, method: str) -> None:
         self._send({"jsonrpc": "2.0", "method": method})
@@ -381,7 +385,7 @@ class _Rpc:
             except queue.Empty:
                 raise LiveError(f"timed out waiting for {method}") from None
             if line is None:
-                raise LiveError(f"server exited before answering {method}")
+                raise self._gone(f"server exited before answering {method}", method)
             try:
                 msg = json.loads(line)
             except ValueError:
