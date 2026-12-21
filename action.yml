@@ -1,5 +1,5 @@
 name: mcp-kavach MCP Security Scanner
-description: Scan MCP configs, agent skills and tool manifests for leaked secrets, tool poisoning, hidden prompt injection and rug pulls.
+description: Supply chain security for MCP servers and AI agents: poisoned tools, leaked secrets, unpinned packages and rug pulls.
 author: Karthik Rajesh Shet
 branding:
   icon: shield

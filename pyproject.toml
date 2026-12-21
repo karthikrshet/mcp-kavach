@@ -5,13 +5,13 @@ build-backend = "hatchling.build"
 [project]
 name = "mcp-kavach"
 dynamic = ["version"]
-description = "Security scanner for MCP servers, AI agent configs and skills. Finds leaked secrets, tool poisoning, hidden prompt injection and supply-chain risks."
+description = "Open-source supply chain security for MCP servers and AI agents. Scans configs, skills and tool manifests for poisoned tools, leaked secrets, unpinned packages and rug pulls."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [{ name = "Karthik Rajesh Shet" }]
-keywords = ["mcp", "model-context-protocol", "ai-security", "prompt-injection", "llm", "agents", "claude", "cursor", "sarif", "devsecops"]
+keywords = ["mcp", "model-context-protocol", "ai-security", "prompt-injection", "llm", "agents", "claude", "cursor", "sarif", "devsecops", "supply-chain-security", "mcp-security"]
 classifiers = [
   "Development Status :: 5 - Production/Stable",
   "Environment :: Console",
