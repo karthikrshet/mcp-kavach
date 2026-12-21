@@ -44,6 +44,10 @@ pytest --cov=kavach
 - Prefer a precise rule with a lower severity to a broad rule with a high one.
 - Every rule needs a remediation the user can act on today.
 
+## Rules that only make sense for you
+
+Organisation-specific rules (approved registries, internal naming, house policy) belong in a rule pack rather than in this repository. See [docs/plugins.md](docs/plugins.md).
+
 ## Commit messages
 
 We use [Conventional Commits](https://www.conventionalcommits.org/): `feat(rules): ...`, `fix(scanner): ...`, `docs: ...`, `test: ...`.
