@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.svg" alt="mcp-kavach: the security scanner for AI agent setups" width="100%">
+  <img src="docs/assets/banner.svg" alt="mcp-kavach: open-source supply chain security for MCP servers and AI agents" width="100%">
 </p>
 
 <p align="center">
@@ -12,7 +12,9 @@
 </p>
 
 <p align="center">
-  <b>Find leaked secrets, tool poisoning, hidden prompt injection and supply-chain risks<br>in your MCP servers, agent configs and skills, before your agent runs them.</b>
+  <b>Open-source supply chain security for MCP servers and AI agents.</b><br>
+  Scans configs, skills and tool manifests for poisoned tools, leaked secrets, unpinned packages and rug pulls.<br>
+  Offline, and it never runs what it scans by default.
 </p>
 
 <p align="center">
@@ -277,7 +279,7 @@ Baselines match findings by rule, file, location and message, never by line numb
 ```yaml
 repos:
   - repo: https://github.com/karthikrshet/mcp-kavach
-    rev: v1.0.0
+    rev: v1.1.0
     hooks:
       - id: kavach
 ```
