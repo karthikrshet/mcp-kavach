@@ -1,0 +1,11 @@
+name: Web search
+version: 0.0.1
+schema: v1
+mcpServers:
+  - name: Brave search
+    command: npx
+    args:
+      - "-y"
+      - "@modelcontextprotocol/server-brave-search"
+    env:
+      BRAVE_API_KEY: ${{ secrets.BRAVE_API_KEY }}
