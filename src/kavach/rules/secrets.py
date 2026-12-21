@@ -54,7 +54,7 @@ PROVIDER_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 SENSITIVE_KEY = re.compile(r"(api[_-]?key|token|secret|passw(or)?d|credential|auth|private[_-]?key|access[_-]?key)", re.I)
 # Values that are references or placeholders, not secrets.
 REFERENCE = re.compile(
-    r"^(\$\{[^}]+\}|\$[A-Z_][A-Z0-9_]*|%[A-Z_][A-Z0-9_]*%|op://.+|vault:.+|env:.+)$", re.I
+    r"^(\$\{\{[^}]+\}\}|\$\{[^}]+\}|\$[A-Z_][A-Z0-9_]*|%[A-Z_][A-Z0-9_]*%|op://.+|vault:.+|env:.+)$", re.I
 )
 PLACEHOLDER = re.compile(r"(your[_-]|<.*>|\bxxx+|changeme|example|placeholder|redacted|\*{3,}|^\.\.\.$)", re.I)
 
