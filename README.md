@@ -49,7 +49,7 @@ The first finding above is a skill file that looks like a single harmless senten
 pipx run mcp-kavach            # scan the agent configs on this machine
 ```
 
-That checks the known locations for Claude Desktop, Claude Code, Cursor, Windsurf, VS Code, Zed, Codex CLI, Gemini CLI and Cline. To scan something specific:
+That checks the known locations for Claude Desktop, Claude Code, Cursor, Windsurf, VS Code, Zed, Codex CLI, Gemini CLI, Cline, Continue and the JetBrains IDEs (Junie and AI Assistant). To scan something specific:
 
 ```bash
 pip install mcp-kavach
@@ -60,6 +60,8 @@ kavach explain KV502             # what a rule means and how to fix it
 ```
 
 No account, no API key, no network access. It reads files and prints a report.
+
+To also scan Continue's YAML configs, install the optional extra: `pip install 'mcp-kavach[yaml]'`. The core stays dependency-free; without the extra, kavach lists any YAML config it skipped instead of ignoring it silently.
 
 ## What it catches
 
@@ -178,7 +180,11 @@ Commit the snapshot next to the config that pins the server, and run `kavach dif
 | OpenAI Codex CLI | `~/.codex/config.toml` (Python 3.11+) | `mcp_servers` |
 | Gemini CLI | `.gemini/settings.json` | `mcpServers`, including `httpUrl` and `trust` |
 | Cline | `cline_mcp_settings.json` | `mcpServers`, `alwaysAllow`, `autoApprove` |
-| Skills and instructions | `SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.windsurfrules` | full text |
+| Continue | `~/.continue/config.yaml`, `.continue/mcpServers/*.yaml` and `*.json`, legacy `config.json` | `mcpServers` list, `${{ secrets.* }}` treated as references (YAML needs the `[yaml]` extra) |
+| JetBrains Junie | `.junie/mcp/mcp.json`, `~/.junie/mcp/mcp.json` | `mcpServers` |
+| JetBrains AI Assistant and Air | `*mcp*.json` in each IDE's `options` folder, `~/.jetbrains/mcp/mcp.json` | `mcpServers` (best effort: the AI Assistant file location is undocumented) |
+| Skills and instructions | `SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.windsurfrules`, `.github/copilot-instructions.md` | full text |
+| Rule folders | `.cursor/rules/*.mdc`, `.continue/rules/*.md`, `.junie/guidelines.md`, `.github/instructions/*.md` | full text |
 | Tool manifests | any JSON with a `tools` list | every `description` |
 
 ## Use it in CI
@@ -230,7 +236,7 @@ That is the whole setup. The defaults scan the repository and fail the job on hi
 
 **Outputs:** `findings`, `critical`, `high`, `highest-severity` and `sarif-file`, for later steps such as posting a comment or gating a deploy.
 
-**Built to be safe in your pipeline:** it installs from the action's own pinned source rather than from the network, runs in its own virtual environment so your job's Python is untouched, passes every input through environment variables so none can inject shell commands, and pins every third-party action to a commit. It is tested on Linux, macOS and Windows runners.
+**Built to be safe in your pipeline:** it installs the scanner from the action's own pinned source, adds PyYAML only from files pinned by SHA-256 hash (pip refuses anything else), runs in its own virtual environment so your job's Python is untouched, passes every input through environment variables so none can inject shell commands, and pins every third-party action to a commit. It is tested on Linux, macOS and Windows runners.
 
 ### Adopting on an existing project
 
@@ -326,7 +332,7 @@ for finding in scan_text(tool.description, file=f"tool:{tool.name}"):
 ## How it works
 
 <p align="center">
-  <img src="docs/assets/how-it-works.svg" alt="Configs, skills and tool manifests are parsed read-only, checked by six rule families, and reported to the terminal, SARIF, Markdown or JSON" width="100%">
+  <img src="docs/assets/how-it-works.svg" alt="Configs, skills and tool manifests are parsed read-only, checked by seven rule families, and reported to the terminal, SARIF, Markdown or JSON" width="100%">
 </p>
 
 ## Built to be trusted
@@ -369,7 +375,7 @@ It ships everywhere developers already have it, and the standard library covers 
 - [x] GitHub Action on the Marketplace, with pull request annotations and rug-pull checks
 - [ ] `kavach scan --live`: list tools from running stdio servers in a sandbox and scan their descriptions
 - [ ] Rule packs as plugins
-- [ ] JetBrains and Continue configs
+- [x] Continue and JetBrains (Junie, AI Assistant, Air) configs, plus Cursor, Continue and Copilot rule folders
 
 Ideas and rule proposals are welcome in [issues](https://github.com/karthikrshet/mcp-kavach/issues).
 
