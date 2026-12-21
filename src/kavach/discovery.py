@@ -11,6 +11,9 @@ Supported sources
 * Gemini CLI          ``.gemini/settings.json``             key ``mcpServers``
 * Zed                 ``zed/settings.json``                 key ``context_servers``
 * OpenAI Codex CLI    ``.codex/config.toml``                table ``mcp_servers`` (Python 3.11+)
+* Continue            ``.continue/config.yaml`` / ``mcpServers/*.yaml|json``  ``mcpServers`` list (YAML needs PyYAML)
+* JetBrains Junie     ``.junie/mcp/mcp.json``               key ``mcpServers``
+* JetBrains AI / Air  ``options/*mcp*.json`` / ``~/.jetbrains/mcp/mcp.json``  key ``mcpServers`` (best effort)
 * Skills and prompts  ``SKILL.md``, ``AGENTS.md``, ``CLAUDE.md``, ``.cursorrules``
 * Tool manifests      any JSON with ``tools[].description``
 """
@@ -41,7 +44,17 @@ CONFIG_NAMES = {
 }
 TOML_NAMES = {"config.toml"}  # only inside a .codex directory, see is_toml_config()
 CLINE_SETTINGS = Path("globalStorage") / "saoudrizwan.claude-dev" / "settings" / "cline_mcp_settings.json"
-TEXT_NAMES = {"skill.md", "agents.md", "claude.md", ".cursorrules", ".windsurfrules", "gemini.md"}
+TEXT_NAMES = {
+    "skill.md", "agents.md", "claude.md", ".cursorrules", ".windsurfrules", "gemini.md",
+    "copilot-instructions.md",  # GitHub Copilot, .github/copilot-instructions.md
+}
+# Folders whose Markdown files are instructions the agent reads.
+RULE_DIRS = {
+    (".continue", "rules"),   # Continue rules
+    (".cursor", "rules"),     # Cursor project rules (.mdc and .md)
+    (".junie",),              # Junie guidelines.md
+    (".github", "instructions"),  # Copilot path-specific *.instructions.md
+}
 
 
 def default_config_paths() -> list[Path]:
@@ -55,6 +68,12 @@ def default_config_paths() -> list[Path]:
         home / ".codeium" / "windsurf" / "mcp_config.json",
         home / ".gemini" / "settings.json",
         home / ".codex" / "config.toml",
+        home / ".continue" / "config.yaml",
+        home / ".continue" / "config.json",
+        home / ".junie" / "mcp" / "mcp.json",
+        home / ".jetbrains" / "mcp" / "mcp.json",
+        Path.cwd() / ".continue",
+        Path.cwd() / ".junie",
         Path.cwd() / ".mcp.json",
         Path.cwd() / ".gemini" / "settings.json",
         Path.cwd() / ".cursor" / "mcp.json",
@@ -68,6 +87,7 @@ def default_config_paths() -> list[Path]:
             support / "Code" / "User" / "settings.json",
             support / "Code" / "User" / CLINE_SETTINGS,
             home / ".config" / "zed" / "settings.json",
+            *_jetbrains_mcp_files(support / "JetBrains"),
         ]
     elif system == "Windows":
         appdata = Path(os.environ.get("APPDATA", home / "AppData" / "Roaming"))
@@ -76,6 +96,7 @@ def default_config_paths() -> list[Path]:
             appdata / "Code" / "User" / "settings.json",
             appdata / "Code" / "User" / CLINE_SETTINGS,
             appdata / "Zed" / "settings.json",
+            *_jetbrains_mcp_files(appdata / "JetBrains"),
         ]
     else:
         xdg = Path(os.environ.get("XDG_CONFIG_HOME", home / ".config"))
@@ -84,8 +105,17 @@ def default_config_paths() -> list[Path]:
             xdg / "Code" / "User" / "settings.json",
             xdg / "Code" / "User" / CLINE_SETTINGS,
             xdg / "zed" / "settings.json",
+            *_jetbrains_mcp_files(xdg / "JetBrains"),
         ]
     return [p for p in paths if p.exists()]
+
+
+def _jetbrains_mcp_files(root: Path) -> list[Path]:
+    """JetBrains AI Assistant keeps MCP servers in each IDE's options folder (e.g. IntelliJIdea2026.2/options)."""
+    try:
+        return sorted(p for p in root.glob("*/options/*.json") if "mcp" in p.name.lower())
+    except OSError:
+        return []
 
 
 def iter_candidate_files(paths: Iterable[Path]) -> Iterator[Path]:
@@ -114,7 +144,8 @@ def _walk(root: Path) -> Iterator[Path]:
         for name in filenames:
             lower = name.lower()
             path = Path(dirpath) / name
-            if lower in TEXT_NAMES or name in CONFIG_NAMES or lower.endswith(".json") or is_toml_config(path):
+            if (lower in TEXT_NAMES or name in CONFIG_NAMES or lower.endswith(".json")
+                    or is_toml_config(path) or is_yaml_config(path) or is_text_document(path)):
                 yield path
 
 
@@ -132,9 +163,39 @@ def loads_toml(text: str) -> Any:
     raise ValueError("TOML configs need Python 3.11 or newer")
 
 
+def is_yaml_config(path: Path) -> bool:
+    """Continue: ~/.continue/config.yaml and one block file per server in .continue/mcpServers/."""
+    if path.suffix.lower() not in {".yaml", ".yml"}:
+        return False
+    parent = path.parent
+    return (parent.name == ".continue" and path.stem == "config") or (
+        parent.name == "mcpServers" and parent.parent.name == ".continue"
+    )
+
+
+def loads_yaml(text: str) -> Any:
+    """Parse YAML with PyYAML's safe loader when it is installed (pip install 'mcp-kavach[yaml]').
+
+    PyYAML stays optional so the core scanner keeps zero runtime dependencies. safe_load builds
+    only plain data: it never constructs Python objects from tags, so a hostile file cannot run code.
+    """
+    try:
+        import yaml
+    except ImportError as exc:
+        raise ValueError("YAML configs need PyYAML: pip install 'mcp-kavach[yaml]'") from exc
+    return yaml.safe_load(text)
+
+
 def is_text_document(path: Path) -> bool:
     lower = path.name.lower()
-    return lower in TEXT_NAMES or (lower.endswith(".md") and "skill" in str(path).lower())
+    if lower in TEXT_NAMES:
+        return True
+    if not lower.endswith((".md", ".mdc")):
+        return False
+    if "skill" in str(path).lower():
+        return True
+    parts = tuple(path.parent.parts)
+    return any(parts[-len(d):] == d for d in RULE_DIRS)
 
 
 def read_text(path: Path) -> str:
@@ -164,6 +225,12 @@ def extract_servers(data: Any, file: str) -> list[Server]:
         return servers
 
     def collect(block: Any, pointer: str) -> None:
+        if isinstance(block, list):  # Continue: a list of servers, each with its own name
+            for i, spec in enumerate(block):
+                if isinstance(spec, dict):
+                    name = str(spec.get("name") or f"server-{i}")
+                    servers.append(_to_server(name, spec, file, f"{pointer}/{i}"))
+            return
         if not isinstance(block, dict):
             return
         for name, spec in block.items():
@@ -178,6 +245,12 @@ def extract_servers(data: Any, file: str) -> list[Server]:
     collect(data.get("mcp.servers"), "/mcp.servers")
     collect(data.get("mcp_servers"), "/mcp_servers")  # Codex CLI (TOML)
     collect(data.get("context_servers"), "/context_servers")  # Zed
+    experimental = data.get("experimental")
+    if isinstance(experimental, dict):  # Continue's deprecated config.json
+        legacy = experimental.get("modelContextProtocolServers")
+        if isinstance(legacy, list):
+            flat = [{**(s.get("transport") or {}), "name": s.get("name")} if isinstance(s, dict) else s for s in legacy]
+            collect(flat, "/experimental/modelContextProtocolServers")
     projects = data.get("projects")
     if isinstance(projects, dict):  # ~/.claude.json keeps per-project servers
         for proj, cfg in projects.items():

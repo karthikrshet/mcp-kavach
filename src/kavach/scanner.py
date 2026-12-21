@@ -85,11 +85,22 @@ def _scan_text_file(shown: str, text: str) -> list[Finding]:
 
 def _scan_json_file(shown: str, path: Path, text: str, result: ScanResult) -> list[Finding] | None:
     is_toml = discovery.is_toml_config(path)
+    is_yaml = discovery.is_yaml_config(path)
+    kind = "TOML" if is_toml else "YAML" if is_yaml else "JSON"
     try:
-        data = discovery.loads_toml(text) if is_toml else discovery.loads_jsonc(text)
-    except (json.JSONDecodeError, ValueError, RecursionError) as exc:  # TOMLDecodeError is a ValueError
-        if path.name in discovery.CONFIG_NAMES or is_toml:
-            result.errors.append(f"{shown}: not valid {'TOML' if is_toml else 'JSON'} ({exc})")
+        if is_toml:
+            data = discovery.loads_toml(text)
+        elif is_yaml:
+            data = discovery.loads_yaml(text)
+        else:
+            data = discovery.loads_jsonc(text)
+    except (json.JSONDecodeError, ValueError, RecursionError) as exc:  # TOML and YAML errors are ValueErrors
+        if path.name in discovery.CONFIG_NAMES or is_toml or is_yaml:
+            detail = str(exc) if "PyYAML" in str(exc) else f"not valid {kind} ({exc})"
+            result.errors.append(f"{shown}: {detail}")
+        return None
+    except Exception as exc:  # noqa: BLE001 - PyYAML raises its own YAMLError, which is not a ValueError
+        result.errors.append(f"{shown}: not valid {kind} ({type(exc).__name__})")
         return None
 
     servers = discovery.extract_servers(data, shown)
